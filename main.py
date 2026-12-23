@@ -1,10 +1,7 @@
-"""
-MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform
-"""
+"""Run the MIRAGE API locally."""
 
-def main():
-    print("Project initialized successfully.")
+import uvicorn
 
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run("mirage.api:app", app_dir="src", host="127.0.0.1", port=8000, reload=False)

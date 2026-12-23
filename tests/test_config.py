@@ -1,0 +1,31 @@
+import pytest
+
+from mirage.config import load_settings
+
+
+def test_load_settings_defaults(monkeypatch) -> None:
+    monkeypatch.delenv("MIRAGE_MAX_UPLOAD_BYTES", raising=False)
+    monkeypatch.delenv("MIRAGE_MAX_VOXELS", raising=False)
+
+    settings = load_settings()
+
+    assert settings.max_upload_bytes == 25 * 1024 * 1024
+    assert settings.max_voxels == 10_000_000
+
+
+def test_load_settings_accepts_positive_overrides(monkeypatch) -> None:
+    monkeypatch.setenv("MIRAGE_MAX_UPLOAD_BYTES", "1024")
+    monkeypatch.setenv("MIRAGE_MAX_VOXELS", "2048")
+
+    settings = load_settings()
+
+    assert settings.max_upload_bytes == 1024
+    assert settings.max_voxels == 2048
+
+
+@pytest.mark.parametrize("invalid_value", ["0", "-1", "invalid"])
+def test_load_settings_rejects_invalid_limits(monkeypatch, invalid_value: str) -> None:
+    monkeypatch.setenv("MIRAGE_MAX_UPLOAD_BYTES", invalid_value)
+
+    with pytest.raises(ValueError, match="MIRAGE_MAX_UPLOAD_BYTES"):
+        load_settings()

@@ -1,1 +1,182 @@
-# MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform
+# MIRAGE Medical Imaging Pattern Analysis Research Platform
+
+MIRAGE is a research utility for inspecting medical-image files and calculating reproducible, non-diagnostic image statistics. The initial release provides a small FastAPI service, bounded image decoding, and a documented feature-extraction pipeline.
+
+> **Research use only.** MIRAGE is not a medical device, is not validated for clinical use, and must not be used to diagnose, screen, triage, monitor, or choose treatment for a person. Its numerical features are not clinical findings.
+
+## Features
+
+- Versioned HTTP API with health and capability endpoints.
+- PNG, JPEG, and TIFF raster support using Pillow.
+- DICOM support using pydicom and NIfTI support using nibabel.
+- Input byte and decoded-pixel limits, dimensionality checks, and explicit error responses.
+- Deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
+- Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
+- Unit and API tests, GitHub Actions CI, dependency update automation, and a non-root container profile.
+
+## Requirements
+
+- Python 3.11 or newer.
+- pip.
+- Optional for container use: Docker Engine and Docker Compose.
+
+DICOM and NIfTI decoders are installed by the standard requirements file. DICOM files using transfer syntaxes without an available decoder will be rejected with a safe error response.
+
+## Local setup
+
+```bash
+git clone https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform.git
+cd MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform
+python -m venv .venv
+```
+
+Activate the virtual environment:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+On macOS or Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Install and run:
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+python -m uvicorn mirage.api:app --app-dir src --host 127.0.0.1 --port 8000
+```
+
+Open the interactive API documentation at `http://127.0.0.1:8000/docs`.
+
+## API usage
+
+Check service health:
+
+```bash
+curl http://127.0.0.1:8000/healthz
+```
+
+Inspect enabled formats and configured limits:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/capabilities
+```
+
+Analyze one image:
+
+```bash
+curl --fail-with-body -X POST \
+  -F "file=@sample.png" \
+  http://127.0.0.1:8000/api/v1/analyze
+```
+
+The response contains an analysis identifier, file format, optional constrained modality code, feature values, and a research-use notice. It does not contain the original filename or source pixels.
+
+## Analysis output
+
+| Feature | Description |
+| --- | --- |
+| `shape` | 2D image or 3D volume dimensions |
+| `voxel_count` | Total decoded pixel/voxel count |
+| `finite_fraction` | Fraction of finite pixel values |
+| `intensity_min`, `intensity_max` | Minimum and maximum finite intensity |
+| `intensity_mean`, `intensity_std` | Mean and population standard deviation |
+| `intensity_entropy_bits` | Shannon entropy of a 64-bin intensity histogram |
+| `nonzero_fraction` | Fraction of finite values not equal to zero |
+| `gradient_magnitude_mean` | Mean gradient magnitude across dimensions |
+| `laplacian_variance` | 2D Laplacian variance, included for 2D images only |
+
+Raster images are converted to 8-bit grayscale before analysis. DICOM pixel values use the dataset rescale slope/intercept when present; modality lookup tables, VOI/window transforms, and presentation states are not applied. NIfTI scaling is handled by nibabel. The calculations are descriptive and do not infer anatomy, pathology, image quality acceptance, or clinical outcomes. Values from different modalities, scanners, protocols, and preprocessing pipelines may not be directly comparable.
+
+## Configuration
+
+Copy `.env.example` to `.env` when using Docker Compose, then change values only after considering memory limits.
+
+| Variable | Default | Meaning |
+| --- | ---: | --- |
+| `MIRAGE_MAX_UPLOAD_BYTES` | `26214400` | Maximum upload size in bytes (25 MiB) |
+| `MIRAGE_MAX_VOXELS` | `10000000` | Maximum decoded pixels/voxels |
+
+Invalid or non-positive values cause startup to fail rather than silently disabling limits.
+
+## Tests and code quality
+
+```bash
+python -m pip install -r requirements-dev.txt
+ruff check .
+pytest --cov=mirage --cov-report=term-missing
+python -m compileall -q src main.py tests
+```
+
+The GitHub Actions workflow runs lint, tests with an 80% coverage threshold, and bytecode compilation on Python 3.11, 3.12, and 3.13.
+
+## Container deployment
+
+The Compose configuration binds the service to `127.0.0.1:8000`, runs as a non-root user, uses a read-only root filesystem, drops Linux capabilities, and provides a health check.
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+docker compose ps
+```
+
+Stop the service:
+
+```bash
+docker compose down
+```
+
+The API has no authentication or authorization layer. Do not expose it directly to the internet or connect it to real patient data. Any institutional deployment requires an approved identity layer, TLS, access control, audit logging, retention policy, privacy/security review, and clinical governance. Those capabilities are not supplied by this release.
+
+## Architecture
+
+```text
+HTTP multipart upload
+        |
+        v
+FastAPI upload-size guard
+        |
+        v
+Format detection and bounded decoder
+  | raster | DICOM | NIfTI |
+        |
+        v
+2D/3D NumPy pixel array
+        |
+        v
+Deterministic descriptive features
+        |
+        v
+JSON response (no source-file persistence)
+```
+
+- `src/mirage/api.py`: FastAPI routes, upload limits, and safe response shaping.
+- `src/mirage/imaging.py`: format decoders, dimensionality checks, and feature extraction.
+- `src/mirage/config.py`: validated runtime limits.
+- `tests/`: core and API regression tests.
+
+## Privacy and security
+
+- The application does not persist source images. Multipart uploads are closed after being read; NIfTI decoding uses a temporary file which is removed after loading.
+- DICOM parsing uses the pixel data and a constrained modality code for its result. Patient name, ID, birth date, institution, and other identifying fields are not returned or persisted.
+- Request filenames are not echoed in API responses or application logs.
+- Upload and voxel limits are enforced. Raster decompression-bomb warnings are treated as errors.
+- The service does not implement user identity, authentication, authorization, tenant isolation, audit trails, encryption-at-rest, or clinical data retention controls. Keep it on localhost or behind an approved security boundary.
+- Do not upload identifiable patient information to an unapproved environment.
+
+## Troubleshooting
+
+- **`dependency_missing`**: reinstall the pinned dependency ranges with `python -m pip install -r requirements.txt`.
+- **`unsupported_format`**: use a PNG, JPEG, TIFF, DICOM (`.dcm`), or NIfTI (`.nii`/`.nii.gz`) file.
+- **`image_too_large` / `upload_too_large`**: use a smaller image or adjust configured limits after reviewing available memory.
+- **`invalid_dicom`**: check that the file contains image pixel data and that its transfer syntax is supported by the installed pydicom decoder stack.
+- **`invalid_nifti`**: verify that the file is a valid NIfTI-1 or NIfTI-2 image.
+- **Port already in use**: select another port in the Uvicorn command and update the local Compose port mapping if needed.
+
+## License
+
+No license has been granted by this repository. All rights are reserved unless the repository owner adds an explicit license.
