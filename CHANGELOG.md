@@ -6,7 +6,7 @@
 - Add bounded PNG, JPEG, multi-page TIFF, DICOM, and NIfTI decoding paths.
 - Add deterministic intensity, entropy, gradient, and 2D Laplacian-variance features.
 - Add API health/capability endpoints, upload validation, and non-persistence defaults.
-- Add raw multipart request-body protection ahead of form parsing.
+- Add raw multipart request-body protection ahead of form parsing and close parser-spooled files when an oversized streamed request is rejected.
 - Add API/unit tests for raster, DICOM, NIfTI, TIFF stack, invalid input, and upload-limit cases.
 - Add a Python 3.11/3.12/3.13 CI matrix with Ruff, coverage-enforced tests, wheel build, and bytecode compilation.
 - Add resolved dependency auditing and Docker Compose runtime/security smoke tests.

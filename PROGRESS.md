@@ -3,9 +3,9 @@
 ## Current repository state
 
 - Default branch: main
-- Latest implementation and verification base: b3ce6d71d582faf432e581506ae40d87e1bbc1db
+- Latest implementation and verification base: a980746e2fc38f4e13368ff51c85f0350c6e0f08
 - Original source preserved on backup-before-agent: 8d6a0b27d2c93c96187c833303b7c34a55f1beb6
-- Current CI run: 51234513029, successful.
+- Current CI run: 51235282123, successful.
 
 ## Completed
 
@@ -15,12 +15,12 @@
 - Added deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
 - Added raw multipart body guard before form parsing, file-byte limit, decoded-pixel/frame checks, and safe HTTP errors.
 - Added transient upload processing. Source image files are not stored, and filenames or patient-identifying DICOM tags are not returned.
-- Added regressions for malformed inputs, extreme values, DICOM/NIfTI decoding, TIFF stacks, singleton-axis gradients, and raw-body request limits.
+- Added regressions for malformed inputs, extreme values, DICOM/NIfTI decoding, TIFF stacks, singleton-axis gradients, raw-body request limits, and cleanup of partially spooled files on streamed multipart rejection.
 - Added pyproject.toml, pinned dependency ranges, .env.example, .gitignore, Dockerfile, localhost-only Compose, README, PLAN, and CHANGELOG.
 - Added Python 3.11/3.12/3.13 CI with Ruff, 80% coverage gate, wheel build, and bytecode compilation.
 - Added a resolved dependency audit and Docker Compose runtime/security smoke test.
-- Final hosted run 51234513029 passed:
-  - Python 3.11: 40 passed, 95.93% coverage; Ruff, wheel, and compile passed.
+- Final hosted run 51235282123 passed:
+  - Python 3.11: 41 passed, 95.97% coverage; Ruff, wheel, and compile passed.
   - Python 3.12: 40 passed, 95.93% coverage; Ruff, wheel, and compile passed.
   - Python 3.13: 40 passed, 95.93% coverage; Ruff, wheel, and compile passed.
   - Docker Compose: configuration, build, service health/capabilities, UID 10001, read-only /app, writable /tmp, and shutdown all passed.
@@ -54,6 +54,8 @@
 - 6df035e — Pillow 13 and current development tool minimums.
 - 9bfdc4e — dependency audit and Docker Compose smoke checks.
 - b3ce6d7 — documented, narrow CVE exception for pip-audit.
+- e7171ac — make oversized multipart rejection use Starlette's parser cleanup path.
+- a980746 — fix test import order for the multipart cleanup regression.
 
 ## Pending / blockers
 
@@ -61,4 +63,4 @@
 - The requested backup-before-agent tag and release tag were not created because the available GitHub actions expose branch updates but no tag creation. The original commit is preserved on the backup branch.
 - No production deployment credentials or target were supplied. No public/live deployment was made.
 - An independent security, privacy, performance, and clinical-governance review remains mandatory before any real patient data or public deployment.
-- Four old Dependabot PRs remain open at the time of this update. Their upgrades are already applied directly on main and verified by the current pipeline; they can be closed as superseded after this status update.
+- All five legacy Dependabot PRs are closed without merging. Their relevant dependency changes were applied directly to main and verified by the current pipeline.

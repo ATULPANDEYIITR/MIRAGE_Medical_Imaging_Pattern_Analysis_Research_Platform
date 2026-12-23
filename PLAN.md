@@ -8,10 +8,10 @@
 - [x] Enforce raw multipart request-body, uploaded file, dimension, frame, and decoded-pixel limits.
 - [x] Compute deterministic intensity statistics, entropy, gradient magnitude, and 2D Laplacian variance.
 - [x] Avoid persisting source images and avoid returning filenames or patient-identifying DICOM attributes.
-- [x] Add regression coverage for input errors, image limits, DICOM/NIfTI decode paths, TIFF stacks, and singleton-axis gradients.
-- [x] Pass GitHub Actions on Python 3.11, 3.12, and 3.13. Run 51234513029 passed all three jobs with 40 tests and 95.93% coverage per worker.
+- [x] Add regression coverage for input errors, image limits, DICOM/NIfTI decode paths, TIFF stacks, singleton-axis gradients, and temporary-file cleanup when streamed multipart uploads are rejected.
+- [x] Pass GitHub Actions on Python 3.11, 3.12, and 3.13. Run 51235282123 passed all five jobs with 41 tests and 95.97% coverage per Python worker.
 - [x] Build the Python wheel and compile the project in each Python matrix worker.
-- [x] Build and run the Compose container in GitHub Actions; verify health/capabilities, non-root UID 10001, read-only application filesystem, and writable /tmp.
+- [x] Build and run the Compose container in GitHub Actions; verify health/capabilities, non-root UID 10001, read-only application filesystem, writable /tmp, and clean shutdown.
 - [x] Add resolved dependency auditing with a single documented exception for CVE-2026-137940, which currently has no released Pillow fix and requires ImageMath operations not used by this application.
 - [x] Document setup, API use, configuration, feature interpretation, limitations, privacy, and deployment constraints.
 - [ ] Repeat the README setup from a fresh local clone. This execution environment could not resolve github.com; hosted GitHub Actions checkout succeeded.
