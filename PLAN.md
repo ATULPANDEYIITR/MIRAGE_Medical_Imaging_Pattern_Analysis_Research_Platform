@@ -9,20 +9,22 @@
 - [x] Compute deterministic intensity, entropy, gradient, and 2D sharpness summaries.
 - [x] Avoid persisting uploaded source images and avoid returning filenames or patient-identifying metadata.
 - [x] Add unit and API tests for core flows and failure cases; local coverage was approximately 95%.
-- [x] Add CI, dependency update configuration, container build, and local-only Compose exposure.
+- [x] Add CI, dependency update configuration, container build configuration, and local-only Compose exposure.
 - [x] Document setup, API use, configuration, limitations, and safe deployment.
-- [x] Validate real DICOM and NIfTI fixtures in GitHub-hosted Python 3.12 CI: 35 tests passed with 98.17% coverage on commit \`18b2272\`.
-- [x] Fix the Ruff findings found by the first hosted run; the subsequent Python 3.12 lint, tests, and compile steps passed.
-- [ ] Confirm the complete Python 3.11, 3.12, and 3.13 matrix, including the wheel-build step, on the final dependency set. The current run is queued on GitHub Actions.
-- [ ] Repeat the README-only fresh-clone workflow in a local clone. This execution environment could not resolve \`github.com\`; GitHub Actions checkout succeeded.
+- [x] Run GitHub-hosted CI on Python 3.11, 3.12, and 3.13, including lint, tests, wheel build, and compilation. Final run \`51231733784\` passed on commit \`7a331c2\`.
+- [x] Validate real DICOM and NIfTI fixtures in the hosted CI environment. All 35 tests passed on each Python version; measured coverage was 98.17%.
+- [x] Fix lint findings and replace the deprecated Starlette \`httpx\` fallback with \`httpx2\`.
+- [ ] Repeat the README-only fresh-clone workflow in a local clone. This runtime could not resolve \`github.com\`; hosted GitHub Actions checkout succeeded.
+- [ ] Run a Docker image build and container smoke test. Docker is not installed in this execution runtime.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
+- [ ] Create backup and release tags. The connected GitHub actions do not expose tag creation.
 
 ## Milestones
 
 1. **Core pipeline:** bounded decoding, feature extraction, API responses, and error handling. Implemented.
-2. **Quality controls:** tests, linting, type-safe boundaries, and security defaults. Implemented; final matrix rerun pending.
-3. **Delivery:** CI, dependency automation, container, and localhost-only Compose configuration. Configuration implemented; hosted wheel/matrix run pending.
-4. **Operational readiness:** independent security, privacy, performance, and clinical-governance review remains a release gate.
+2. **Quality controls:** unit/API tests, linting, coverage gate, and security defaults. Implemented and green in CI.
+3. **Delivery:** CI, dependency automation, wheel build, container configuration, and localhost-only Compose configuration. Implemented; Docker runtime verification remains pending.
+4. **Operational readiness:** independent review, Docker runtime verification, local fresh-clone replay, and Git tags remain open release gates.
 
 ## Design decisions
 
