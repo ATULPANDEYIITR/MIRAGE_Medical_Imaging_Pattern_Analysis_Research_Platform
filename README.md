@@ -166,6 +166,7 @@ JSON response (no source-file persistence)
 - Request filenames are not echoed in API responses or application logs.
 - The raw multipart body is capped before Starlette parses it, and file/voxel limits are enforced again at the analysis boundary. Raster decompression-bomb warnings are treated as errors.
 - The service does not implement user identity, authentication, authorization, tenant isolation, audit trails, encryption-at-rest, or clinical data retention controls. Keep it on localhost or behind an approved security boundary.
+- **Temporary Pillow advisory exception:** CVE-2026-137940 affects explicit `PIL.ImageMath` integer division/modulo on mode-I TIFF data. MIRAGE does not import or call `PIL.ImageMath`. The current upstream advisory lists no patched release; CI excludes only this CVE from `pip-audit` and continues checking every other dependency. Remove the exception when Pillow publishes a fix.
 - Do not upload identifiable patient information to an unapproved environment.
 
 ## Troubleshooting

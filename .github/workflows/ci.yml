@@ -53,7 +53,9 @@ jobs:
       - name: Install pip-audit
         run: python -m pip install --upgrade pip-audit
       - name: Audit resolved project dependencies
-        run: pip-audit -r requirements-dev.txt
+        # CVE-2026-137940 has no fixed release and requires ImageMath, which MIRAGE does not call.
+        # Remove this narrow exception when Pillow publishes a patched release.
+        run: pip-audit -r requirements-dev.txt --ignore-vuln CVE-2026-137940
 
   container:
     name: Docker Compose smoke test
