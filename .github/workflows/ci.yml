@@ -36,3 +36,53 @@ jobs:
         run: python -m pip wheel --no-deps --wheel-dir dist .
       - name: Compile
         run: python -m compileall -q src main.py tests
+
+  dependency-audit:
+    name: Dependency security audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install project dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-dev.txt
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip-audit
+      - name: Audit resolved project dependencies
+        run: pip-audit -r requirements-dev.txt
+
+  container:
+    name: Docker Compose smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Build and start the restricted container
+        run: docker compose up --build -d
+      - name: Verify health and runtime restrictions
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8000/healthz >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8000/healthz
+          curl --fail http://127.0.0.1:8000/api/v1/capabilities
+          test "$(docker compose exec -T mirage id -u)" = "10001"
+          if docker compose exec -T mirage sh -c 'touch /app/.write-test'; then
+            echo "The application filesystem is writable."
+            exit 1
+          fi
+          docker compose exec -T mirage sh -c 'test -w /tmp'
+      - name: Stop container
+        if: always()
+        run: docker compose down --remove-orphans
