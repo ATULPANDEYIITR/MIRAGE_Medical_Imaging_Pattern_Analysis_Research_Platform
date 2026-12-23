@@ -1,50 +1,64 @@
 # MIRAGE progress
 
+## Current repository state
+
+- Default branch: main
+- Latest implementation and verification base: b3ce6d71d582faf432e581506ae40d87e1bbc1db
+- Original source preserved on backup-before-agent: 8d6a0b27d2c93c96187c833303b7c34a55f1beb6
+- Current CI run: 51234513029, successful.
+
 ## Completed
 
-- Verified GitHub read/write/admin permissions and identified \`main\` as the default branch.
-- Preserved the original commit \`8d6a0b2\` on the \`backup-before-agent\` branch; verified the branch points to that exact commit.
-- Inspected the source, tests, configuration, commit history, branch protection, issues, pull requests, and workflow directory.
-- Replaced the initialization scaffold with a research-only FastAPI image-analysis service and deterministic feature extraction.
-- Added bounded PNG/JPEG/TIFF, DICOM, and NIfTI decoding paths, upload/voxel limits, safe errors, and non-persistence defaults.
-- Added a raw-body ASGI guard that rejects oversized declared or streamed multipart request bodies before Starlette parses and spools the upload.
-- Limited the endpoint read to the configured file-size ceiling plus one byte and retained a second file-size check.
-- Added API/unit tests, project configuration, Python 3.11/3.12/3.13 CI, Dependabot, Dockerfile, localhost-only Compose, \`.env.example\`, \`.gitignore\`, README, PLAN, and CHANGELOG.
-- Fixed Ruff findings identified by the first hosted run without disabling lint rules or relaxing tests.
-- Replaced the deprecated \`httpx\` test-client fallback with \`httpx2\` in development requirements.
-- Local verification after the upload-body guard: 33 tests passed, four optional real DICOM/NIfTI tests skipped because those packages are unavailable in the offline local runtime; measured local coverage was 94.05%.
-- Local package wheel build, Python bytecode compilation, YAML parsing, whitespace checks, and secret-pattern scan passed.
-- Local server smoke test passed for the health endpoint, capabilities endpoint, synthetic PNG analysis, and unsupported-upload rejection.
-- GitHub-hosted CI on the pre-hardening tree (commit \`7a331c2\`) passed Python 3.11, 3.12, and 3.13. Each worker completed Ruff, 35 tests, wheel build, and compilation; coverage was 98.17%. This included real DICOM/NIfTI round-trip tests.
-- Pushed Conventional Commits directly to \`main\`, including:
-  - \`f6ce4a3\` feat: build research-only medical imaging analysis platform
-  - \`2044663\` fix: resolve Ruff lint findings
-  - \`672f4d9\` ci: verify wheel builds in the Python matrix
-  - \`b65118f\` fix: use httpx2 for Starlette test client
-  - \`82f7af0\` fix: limit multipart request bodies before parsing
+- Replaced the minimal initialization scaffold with a research-only FastAPI imaging analysis service.
+- Implemented health, capability, and analysis endpoints.
+- Added PNG/JPEG, multi-page TIFF stack, DICOM, and NIfTI decoding.
+- Added deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
+- Added raw multipart body guard before form parsing, file-byte limit, decoded-pixel/frame checks, and safe HTTP errors.
+- Added transient upload processing. Source image files are not stored, and filenames or patient-identifying DICOM tags are not returned.
+- Added regressions for malformed inputs, extreme values, DICOM/NIfTI decoding, TIFF stacks, singleton-axis gradients, and raw-body request limits.
+- Added pyproject.toml, pinned dependency ranges, .env.example, .gitignore, Dockerfile, localhost-only Compose, README, PLAN, and CHANGELOG.
+- Added Python 3.11/3.12/3.13 CI with Ruff, 80% coverage gate, wheel build, and bytecode compilation.
+- Added a resolved dependency audit and Docker Compose runtime/security smoke test.
+- Final hosted run 51234513029 passed:
+  - Python 3.11: 40 passed, 95.93% coverage; Ruff, wheel, and compile passed.
+  - Python 3.12: 40 passed, 95.93% coverage; Ruff, wheel, and compile passed.
+  - Python 3.13: 40 passed, 95.93% coverage; Ruff, wheel, and compile passed.
+  - Docker Compose: configuration, build, service health/capabilities, UID 10001, read-only /app, writable /tmp, and shutdown all passed.
+  - Dependency audit: passed with one ignored advisory, CVE-2026-137940; no other known vulnerabilities found.
+- Updated Pillow to >=13.0.0,<14.0 after identifying important decoder fixes in earlier versions. The shared-runtime Pillow/moviepy conflict was not allowed to dictate project dependencies.
+- Updated development minimums to the versions exercised by CI: pytest 9.2.0, pytest-cov 7.1.0, and Ruff 0.17.8.
+- Changed the test client from deprecated httpx fallback to httpx2.
+- Preserved the original repository commit on the backup-before-agent branch.
 
 ## Baseline
 
-- The original repository contained a minimal initialization \`main.py\`, a one-line README, an empty dependency file, an empty package initializer, and a test that always passed.
-- No CI workflow or open issues/pull requests were present initially; \`main\` was not protected.
-- The original repository had no runnable application or configured deployment target.
+- Original repository contained only a minimal main.py, one-line README, empty dependency file, empty package initializer, and a test that always passed.
+- No CI workflow, open issues, or pull requests existed at initial inspection; main was not protected.
+- No application or deployment target was configured initially.
 
-## Decisions
+## Security notes
 
-- Use a Python/FastAPI service because the existing repository is Python and the project name implies a programmatic research platform.
-- Implement quantitative descriptive features only. No diagnosis, risk scoring, clinical recommendation, model claims, or patient database is included.
-- Process uploads transiently; do not persist source images or expose submitted filenames or patient-identifying metadata.
-- Keep container exposure on \`127.0.0.1\`; unauthenticated public deployment is not safe.
-- Preserve the original state on a backup branch because the connected GitHub operations did not expose tag creation.
-- Do not merge newly generated Dependabot pull requests without successful checks and compatibility review.
+- CVE-2026-137940 concerns PIL.ImageMath integer divide/modulo on crafted mode-I TIFF data. MIRAGE does not import or invoke PIL.ImageMath.
+- GitHub's reviewed advisory currently lists no released patched version. The CI audit therefore excludes only this CVE and reports all other dependency vulnerabilities. The exclusion is documented in README.md and .github/workflows/ci.yml; remove it when a fixed Pillow release is available.
+- The API has no authentication, authorization, tenant isolation, audit trail, encryption-at-rest, or clinical validation. Keep it local and do not use real patient data until independent institutional review and controls are added.
+
+## Key commits
+
+- f6ce4a3 — initial research platform.
+- 2044663 — lint corrections.
+- 672f4d9 — wheel build and Python CI matrix.
+- b65118f — switch test client to httpx2.
+- 82f7af0 — raw multipart body guard.
+- 334136b — import ordering for hardened test suite.
+- 1348570 — multi-page TIFF stacks and singleton-axis gradients.
+- 6df035e — Pillow 13 and current development tool minimums.
+- 9bfdc4e — dependency audit and Docker Compose smoke checks.
+- b3ce6d7 — documented, narrow CVE exception for pip-audit.
 
 ## Pending / blockers
 
-- The complete hosted Python matrix passed on commit \`7a331c2\`, before the raw multipart request-body guard was added.
-- The first hosted workflow after the request-body guard failed. A follow-up test cleanup was pushed, and the locally executed suite passes, but a green hosted rerun for the hardened tree is not confirmed here. Do not treat the pre-hardening green matrix as proof of the latest tree.
-- A local fresh clone could not be performed because this execution runtime could not resolve \`github.com\`. Hosted GitHub Actions checkout succeeded.
-- Docker is not installed in this execution runtime, so the Dockerfile and Compose runtime were not built/launched here.
-- The requested \`backup-before-agent\` tag and a release tag were not created: available GitHub operations exposed branch updates but no tag-creation action. The original state is preserved on the verified backup branch instead.
-- No production deployment credentials or target service were supplied. No live URL was deployed.
-- The API does not provide authentication, authorization, tenant isolation, audit trails, or clinical validation. Independent security, privacy, performance, and clinical-governance review remains mandatory before real patient data or public deployment.
-- Five Dependabot pull requests were generated. The legacy \`httpx\` update was auto-closed after replacing that package with \`httpx2\`; four other dependency PRs remain open. Their initial checks were against the earlier scaffold and they need rebase/update plus fresh checks before review.
+- A fresh local clone could not be run because this environment could not resolve github.com. Hosted GitHub Actions checkout works.
+- The requested backup-before-agent tag and release tag were not created because the available GitHub actions expose branch updates but no tag creation. The original commit is preserved on the backup branch.
+- No production deployment credentials or target were supplied. No public/live deployment was made.
+- An independent security, privacy, performance, and clinical-governance review remains mandatory before any real patient data or public deployment.
+- Four old Dependabot PRs remain open at the time of this update. Their upgrades are already applied directly on main and verified by the current pipeline; they can be closed as superseded after this status update.

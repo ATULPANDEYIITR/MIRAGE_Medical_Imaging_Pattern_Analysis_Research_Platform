@@ -7,8 +7,10 @@
 - Add deterministic intensity, entropy, gradient, and 2D Laplacian-variance features.
 - Add API health/capability endpoints, upload validation, and non-persistence defaults.
 - Add raw multipart request-body protection ahead of form parsing.
-- Add unit/API tests, GitHub Actions CI, Dependabot, Docker, and local-only Compose configuration.
+- Add API/unit tests for raster, DICOM, NIfTI, TIFF stack, invalid input, and upload-limit cases.
 - Add a Python 3.11/3.12/3.13 CI matrix with Ruff, coverage-enforced tests, wheel build, and bytecode compilation.
+- Add resolved dependency auditing and Docker Compose runtime/security smoke tests.
 - Use httpx2 for the Starlette test client instead of its deprecated httpx fallback.
-- Require Pillow >=13.0.0,<14.0 to receive current JPEG/TIFF decoder security fixes.
-- Raise the minimum pytest, pytest-cov, and Ruff versions to those exercised by hosted CI.
+- Require Pillow >=13.0.0,<14.0 for current JPEG/TIFF decoder fixes.
+- Raise minimum pytest, pytest-cov, and Ruff versions to the versions exercised by CI.
+- Document the temporary, narrowly scoped pip-audit exception for CVE-2026-137940; remove it when a fixed Pillow release is available.

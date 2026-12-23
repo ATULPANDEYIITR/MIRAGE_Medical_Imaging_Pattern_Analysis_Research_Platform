@@ -2,39 +2,39 @@
 
 ## Definition of done
 
-- [x] Establish a research-only scope and explicitly exclude diagnosis or treatment recommendations.
-- [x] Provide a versioned HTTP API with health and capability endpoints.
-- [x] Accept bounded PNG, JPEG, and TIFF uploads; support DICOM and NIfTI through dedicated libraries.
-- [x] Validate formats, dimensions, empty data, and upload/voxel limits before analysis.
-- [x] Compute deterministic intensity, entropy, gradient, and 2D sharpness summaries.
-- [x] Avoid persisting uploaded source images and avoid returning filenames or patient-identifying metadata.
-- [x] Add unit and API tests for core flows and failure cases; local coverage was approximately 95%.
-- [x] Add CI, dependency update configuration, container build configuration, and local-only Compose exposure.
-- [x] Document setup, API use, configuration, limitations, and safe deployment.
-- [x] Run GitHub-hosted CI on Python 3.11, 3.12, and 3.13, including lint, tests, wheel build, and compilation. Final run \`51231733784\` passed on commit \`7a331c2\`.
-- [x] Validate real DICOM and NIfTI fixtures in the hosted CI environment. All 35 tests passed on each Python version; measured coverage was 98.17%.
-- [x] Fix lint findings and replace the deprecated Starlette \`httpx\` fallback with \`httpx2\`.
-- [ ] Repeat the README-only fresh-clone workflow in a local clone. This runtime could not resolve \`github.com\`; hosted GitHub Actions checkout succeeded.
-- [ ] Run a Docker image build and container smoke test. Docker is not installed in this execution runtime.
+- [x] Define a research-only scope and explicitly exclude diagnosis, screening, triage, monitoring, and treatment recommendations.
+- [x] Provide versioned FastAPI health, capability, and image-analysis endpoints.
+- [x] Support PNG/JPEG, multi-page TIFF stacks, DICOM, and NIfTI decoding.
+- [x] Enforce raw multipart request-body, uploaded file, dimension, frame, and decoded-pixel limits.
+- [x] Compute deterministic intensity statistics, entropy, gradient magnitude, and 2D Laplacian variance.
+- [x] Avoid persisting source images and avoid returning filenames or patient-identifying DICOM attributes.
+- [x] Add regression coverage for input errors, image limits, DICOM/NIfTI decode paths, TIFF stacks, and singleton-axis gradients.
+- [x] Pass GitHub Actions on Python 3.11, 3.12, and 3.13. Run 51234513029 passed all three jobs with 40 tests and 95.93% coverage per worker.
+- [x] Build the Python wheel and compile the project in each Python matrix worker.
+- [x] Build and run the Compose container in GitHub Actions; verify health/capabilities, non-root UID 10001, read-only application filesystem, and writable /tmp.
+- [x] Add resolved dependency auditing with a single documented exception for CVE-2026-137940, which currently has no released Pillow fix and requires ImageMath operations not used by this application.
+- [x] Document setup, API use, configuration, feature interpretation, limitations, privacy, and deployment constraints.
+- [ ] Repeat the README setup from a fresh local clone. This execution environment could not resolve github.com; hosted GitHub Actions checkout succeeded.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
-- [ ] Create backup and release tags. The connected GitHub actions do not expose tag creation.
+- [ ] Create the requested backup/release tags. The connected GitHub actions expose branch updates but not tag creation.
 
 ## Milestones
 
-1. **Core pipeline:** bounded decoding, feature extraction, API responses, and error handling. Implemented.
-2. **Quality controls:** unit/API tests, linting, coverage gate, and security defaults. Implemented and green in CI.
-3. **Delivery:** CI, dependency automation, wheel build, container configuration, and localhost-only Compose configuration. Implemented; Docker runtime verification remains pending.
-4. **Operational readiness:** independent review, Docker runtime verification, local fresh-clone replay, and Git tags remain open release gates.
+1. **Core analysis pipeline:** bounded image decoding, feature extraction, API responses, and error handling. Implemented.
+2. **Quality and resilience:** API/unit tests, Ruff, coverage gate, raw request protection, and DICOM/NIfTI/TIFF edge cases. Implemented and green in hosted CI.
+3. **Delivery and operations:** Python version matrix, wheel build, dependency audit, Docker Compose build/startup/security smoke tests, and Dependabot. Implemented and green in hosted CI, with one explicitly documented unpatched advisory exception.
+4. **Release readiness:** fresh local clone, Git tags, and independent security/privacy/clinical review remain outstanding.
 
 ## Design decisions
 
 - The platform is a research utility, not a medical device or clinical decision-support system.
-- Source uploads are processed in memory or temporary storage and are not persisted by the application.
-- Only safe technical fields such as image dimensions, format, and a constrained DICOM modality code are returned.
-- There is no account system, study database, model training, segmentation, or diagnostic classifier in the initial scope.
-- The Compose port binds to loopback. Public exposure requires authentication, authorization, TLS, audit controls, privacy review, and institutional approval.
-- The test client uses \`httpx2\`, the supported transport for current Starlette releases, instead of the deprecated \`httpx\` fallback.
+- Source uploads are processed in memory or temporary storage; source images are not persisted by the application.
+- Only technical fields such as dimensions, format, features, and a constrained DICOM modality code are returned.
+- The initial scope contains no account system, study database, model training, segmentation, or diagnostic classifier.
+- Compose binds to loopback and runs with a non-root user, read-only root filesystem, dropped Linux capabilities, and a temporary writable /tmp.
+- Gradients are in array-index units. DICOM pixel spacing and NIfTI affine spacing/orientation are not applied.
+- The test client uses httpx2, the supported transport for the current Starlette release.
 
 ## Release constraints
 
-The repository can be run locally or through the localhost-only container profile. It is not ready for public or clinical deployment: it has no authentication, authorization, tenant isolation, audit logging, or clinical validation. No production target or credentials were supplied.
+MIRAGE is not ready for public or clinical deployment. It has no authentication, authorization, tenant isolation, audit logging, or clinical validation. No production target or credentials were supplied. The pip-audit job temporarily ignores only CVE-2026-137940; remove that exception when a fixed Pillow release is available.

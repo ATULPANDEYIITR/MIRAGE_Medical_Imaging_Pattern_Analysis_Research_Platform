@@ -108,11 +108,12 @@ Invalid or non-positive values cause startup to fail rather than silently disabl
 ```bash
 python -m pip install -r requirements-dev.txt
 ruff check .
-pytest --cov=mirage --cov-report=term-missing
+pytest --cov=mirage --cov-report=term-missing --cov-fail-under=80
+python -m pip wheel --no-deps --wheel-dir dist .
 python -m compileall -q src main.py tests
 ```
 
-The GitHub Actions workflow runs lint, tests with an 80% coverage threshold, and bytecode compilation on Python 3.11, 3.12, and 3.13.
+GitHub Actions runs Ruff, tests with an 80% coverage threshold, wheel builds, and bytecode compilation on Python 3.11, 3.12, and 3.13. Separate jobs audit resolved dependencies and build/run the restricted Docker Compose service. The latest successful run (51234513029) passed all five jobs: 40 tests and 95.93% coverage per Python version, a passing dependency audit with one ignored advisory, and a passing container security smoke test.
 
 ## Container deployment
 
