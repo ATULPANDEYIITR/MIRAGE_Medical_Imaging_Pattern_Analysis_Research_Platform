@@ -36,8 +36,19 @@ def _scope(headers: list[tuple[bytes, bytes]]) -> dict[str, object]:
     }
 
 
+def _response_status(messages: list[dict[str, object]]) -> int:
+    response = next(
+        message for message in messages if message["type"] == "http.response.start"
+    )
+    return response["status"]
+
+
 def _response_body(messages: list[dict[str, object]]) -> dict[str, object]:
-    body = next(message["body"] for message in messages if message["type"] == "http.response.body")
+    body = next(
+        message["body"]
+        for message in messages
+        if message["type"] == "http.response.body"
+    )
     return json.loads(body)
 
 
@@ -91,10 +102,10 @@ def test_enforces_upload_byte_limit(monkeypatch) -> None:
 
 
 def test_rejects_declared_request_body_over_limit_before_reading() -> None:
-    middleware = RequestSecurityMiddleware(
-        app=lambda scope, receive, send: None,
-        max_upload_bytes=10,
-    )
+    async def unexpected_app(scope, receive, send):
+        raise AssertionError("The request should be rejected before form parsing.")
+
+    middleware = RequestSecurityMiddleware(unexpected_app, max_upload_bytes=10)
     messages: list[dict[str, object]] = []
     receive_called = False
 
@@ -115,15 +126,11 @@ def test_rejects_declared_request_body_over_limit_before_reading() -> None:
     )
 
     assert receive_called is False
-    assert next(message["status"] for message in messages if message["type"] == "http.response.start") == 413
+    assert _response_status(messages) == 413
     assert _response_body(messages)["detail"]["code"] == "request_too_large"
 
 
 def test_rejects_streamed_request_body_over_limit() -> None:
-    middleware = RequestSecurityMiddleware(
-        app=lambda scope, receive, send: None,
-        max_upload_bytes=10,
-    )
     messages: list[dict[str, object]] = []
     chunks = iter(
         [
@@ -147,5 +154,5 @@ def test_rejects_streamed_request_body_over_limit() -> None:
     middleware = RequestSecurityMiddleware(downstream, max_upload_bytes=10)
     asyncio.run(middleware(_scope([]), receive, send))
 
-    assert next(message["status"] for message in messages if message["type"] == "http.response.start") == 413
+    assert _response_status(messages) == 413
     assert _response_body(messages)["detail"]["code"] == "request_too_large"
