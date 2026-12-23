@@ -7,7 +7,7 @@ MIRAGE is a research utility for inspecting medical-image files and calculating 
 ## Features
 
 - Versioned HTTP API with health and capability endpoints.
-- PNG, JPEG, and TIFF raster support using Pillow.
+- PNG/JPEG raster support and multi-page TIFF stacks using Pillow. TIFF stacks are exposed as 3D volumes.
 - DICOM support using pydicom and NIfTI support using nibabel.
 - Raw multipart request-body, file-byte, and decoded-pixel limits; dimensionality checks; and explicit error responses.
 - Deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
@@ -90,7 +90,7 @@ The response contains an analysis identifier, file format, optional constrained 
 | `gradient_magnitude_mean` | Mean gradient magnitude across dimensions |
 | `laplacian_variance` | 2D Laplacian variance, included for 2D images only |
 
-Raster images are converted to 8-bit grayscale before analysis. DICOM pixel values use the dataset rescale slope/intercept when present; modality lookup tables, VOI/window transforms, and presentation states are not applied. NIfTI scaling is handled by nibabel. The calculations are descriptive and do not infer anatomy, pathology, image quality acceptance, or clinical outcomes. Values from different modalities, scanners, protocols, and preprocessing pipelines may not be directly comparable.
+Raster images are converted to 8-bit grayscale before analysis. Multi-page TIFF frames must have identical dimensions and are loaded as a 3D stack. DICOM pixel values use the dataset rescale slope/intercept when present; modality lookup tables, VOI/window transforms, and presentation states are not applied. NIfTI scaling is handled by nibabel. Gradient features are calculated in array-index units: DICOM pixel spacing and NIfTI affine voxel spacing/orientation are not applied, and image axes are not canonicalized. The calculations are descriptive and do not infer anatomy, pathology, image quality acceptance, or clinical outcomes. Values from different modalities, scanners, protocols, spacing, and preprocessing pipelines may not be directly comparable.
 
 ## Configuration
 

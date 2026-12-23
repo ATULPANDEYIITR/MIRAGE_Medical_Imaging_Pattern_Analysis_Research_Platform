@@ -59,10 +59,38 @@ def _raster_image(payload: bytes, max_voxels: int) -> LoadedImage:
                         415,
                     )
                 width, height = source.size
-                _check_shape((height, width), max_voxels)
-                source.load()
-                oriented = ImageOps.exif_transpose(source)
-                pixels = np.asarray(oriented.convert("L"), dtype=np.float64)
+                frame_count = int(getattr(source, "n_frames", 1))
+                if frame_count < 1:
+                    raise ImagingError("invalid_image", "The raster image has no frames.")
+                image_shape = (
+                    (height, width)
+                    if frame_count == 1
+                    else (frame_count, height, width)
+                )
+                _check_shape(image_shape, max_voxels)
+
+                if frame_count == 1:
+                    source.load()
+                    oriented = ImageOps.exif_transpose(source)
+                    pixels = np.asarray(oriented.convert("L"), dtype=np.float64)
+                else:
+                    pixels = np.empty(image_shape, dtype=np.float64)
+                    for frame_index in range(frame_count):
+                        source.seek(frame_index)
+                        if source.size != (width, height):
+                            raise ImagingError(
+                                "inconsistent_frame_dimensions",
+                                "All TIFF frames must have identical dimensions.",
+                            )
+                        source.load()
+                        oriented = ImageOps.exif_transpose(source)
+                        frame_pixels = np.asarray(oriented.convert("L"), dtype=np.uint8)
+                        if frame_pixels.shape != (height, width):
+                            raise ImagingError(
+                                "inconsistent_frame_dimensions",
+                                "All TIFF frames must have identical dimensions.",
+                            )
+                        pixels[frame_index] = frame_pixels
     except ImagingError:
         raise
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
@@ -173,7 +201,7 @@ def load_image_bytes(filename: str, payload: bytes, max_voxels: int) -> LoadedIm
         payload.startswith(b"\x89PNG\r\n\x1a\n")
         or payload.startswith(b"\xff\xd8")
         or payload[:4] in {
-        b"II*\x00",
+            b"II*\x00",
             b"MM\x00*",
         }
     ):
@@ -234,15 +262,20 @@ def analyze_array(
     entropy = float(-np.sum(probabilities * np.log2(probabilities)))
 
     safe_array = np.where(finite_mask, array / scale, normalized_mean)
-    if all(length >= 2 for length in array.shape):
-        gradient_squared = np.zeros_like(safe_array)
-        for axis in range(array.ndim):
-            gradient_component = np.gradient(safe_array, axis=axis)
-            np.square(gradient_component, out=gradient_component)
-            np.add(gradient_squared, gradient_component, out=gradient_squared)
-        gradient_mean = float(np.mean(np.sqrt(gradient_squared)) * scale)
-    else:
-        gradient_mean = 0.0
+    gradient_squared = np.zeros_like(safe_array)
+    gradient_axes = 0
+    for axis, axis_length in enumerate(array.shape):
+        if axis_length < 2:
+            continue
+        gradient_component = np.gradient(safe_array, axis=axis)
+        np.square(gradient_component, out=gradient_component)
+        np.add(gradient_squared, gradient_component, out=gradient_squared)
+        gradient_axes += 1
+    gradient_mean = (
+        float(np.mean(np.sqrt(gradient_squared)) * scale)
+        if gradient_axes
+        else 0.0
+    )
 
     result: dict[str, float | int | list[int]] = {
         "shape": [int(length) for length in array.shape],

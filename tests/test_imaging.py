@@ -268,6 +268,42 @@ def test_raster_decoder_maps_unexpected_decode_error(monkeypatch) -> None:
     assert error.value.code == "invalid_image"
 
 
-def test_single_axis_image_has_defined_zero_gradient() -> None:
-    result = analyze_array(np.array([[0.0, 1.0, 2.0, 3.0]]))
+def test_singleton_axis_uses_gradient_along_available_axis() -> None:
+    horizontal = analyze_array(np.array([[0.0, 1.0, 2.0, 3.0]]))
+    vertical = analyze_array(np.array([[0.0], [1.0], [2.0], [3.0]]))
+
+    assert horizontal["gradient_magnitude_mean"] == pytest.approx(1.0)
+    assert vertical["gradient_magnitude_mean"] == pytest.approx(1.0)
+
+
+def test_single_voxel_has_zero_gradient() -> None:
+    result = analyze_array(np.array([[7.0]]))
     assert result["gradient_magnitude_mean"] == 0.0
+
+
+def test_multiframe_tiff_is_loaded_as_a_three_dimensional_volume() -> None:
+    frames = [
+        Image.fromarray(np.full((3, 4), value, dtype=np.uint8))
+        for value in (10, 20, 30)
+    ]
+    buffer = BytesIO()
+    frames[0].save(buffer, format="TIFF", save_all=True, append_images=frames[1:])
+
+    loaded = load_image_bytes("stack.tiff", buffer.getvalue(), 100)
+
+    assert loaded.image_format == "TIFF"
+    assert loaded.pixels.shape == (3, 3, 4)
+    assert loaded.pixels[:, 0, 0].tolist() == [10.0, 20.0, 30.0]
+
+
+def test_multiframe_tiff_obeys_total_voxel_limit() -> None:
+    frames = [
+        Image.fromarray(np.full((3, 4), value, dtype=np.uint8))
+        for value in (10, 20, 30)
+    ]
+    buffer = BytesIO()
+    frames[0].save(buffer, format="TIFF", save_all=True, append_images=frames[1:])
+
+    with pytest.raises(ImagingError) as error:
+        load_image_bytes("stack.tiff", buffer.getvalue(), 20)
+    assert error.value.status_code == 413
