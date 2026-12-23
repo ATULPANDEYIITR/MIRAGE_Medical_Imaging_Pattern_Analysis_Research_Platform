@@ -32,5 +32,7 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest --cov=mirage --cov-report=term-missing --cov-fail-under=80
+      - name: Build wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
       - name: Compile
         run: python -m compileall -q src main.py tests
