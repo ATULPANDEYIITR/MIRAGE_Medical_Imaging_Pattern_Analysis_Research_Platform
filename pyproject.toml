@@ -13,7 +13,7 @@ dependencies = [
   "uvicorn[standard]>=0.30,<1.0",
   "python-multipart>=0.0.20,<1.0",
   "numpy>=2.0,<3.0",
-  "Pillow>=11.1,<12.0",
+  "Pillow>=13.0.0,<14.0",
   "pydicom>=3.0,<4.0",
   "nibabel>=5.3,<6.0",
 ]
