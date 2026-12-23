@@ -3,8 +3,8 @@ from io import BytesIO
 from types import ModuleType, SimpleNamespace
 
 import numpy as np
-from PIL import Image
 import pytest
+from PIL import Image
 
 from mirage.imaging import ImagingError, _raster_image, analyze_array, load_image_bytes
 
@@ -87,7 +87,7 @@ def test_nifti_round_trip_when_optional_dependency_is_installed(tmp_path) -> Non
 
 
 def test_dicom_round_trip_when_optional_dependency_is_installed() -> None:
-    pydicom = pytest.importorskip("pydicom")
+    pytest.importorskip("pydicom")
     from pydicom.dataset import FileDataset, FileMetaDataset
     from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
 
@@ -184,7 +184,9 @@ def test_dicom_decoder_interface_applies_rescale_and_modality(monkeypatch) -> No
 
     header = SimpleNamespace(Rows=2, Columns=2, SamplesPerPixel=1, NumberOfFrames=1)
     module = ModuleType("pydicom")
-    module.dcmread = lambda _stream, stop_before_pixels=False: header if stop_before_pixels else Dataset()
+    module.dcmread = (
+        lambda _stream, stop_before_pixels=False: header if stop_before_pixels else Dataset()
+    )
     monkeypatch.setitem(sys.modules, "pydicom", module)
 
     loaded = load_image_bytes("scan.dcm", b"synthetic-dicom", 100)
@@ -203,7 +205,9 @@ def test_dicom_missing_pixel_data_is_rejected(monkeypatch) -> None:
 
     header = SimpleNamespace(Rows=2, Columns=2, SamplesPerPixel=1)
     module = ModuleType("pydicom")
-    module.dcmread = lambda _stream, stop_before_pixels=False: header if stop_before_pixels else Dataset()
+    module.dcmread = (
+        lambda _stream, stop_before_pixels=False: header if stop_before_pixels else Dataset()
+    )
     monkeypatch.setitem(sys.modules, "pydicom", module)
 
     with pytest.raises(ImagingError) as error:

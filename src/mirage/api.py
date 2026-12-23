@@ -73,7 +73,10 @@ async def analyze(file: UploadFile = File(...)) -> dict[str, object]:  # noqa: B
             if total_bytes > settings.max_upload_bytes:
                 raise HTTPException(
                     status_code=413,
-                    detail={"code": "upload_too_large", "message": "The upload exceeds the configured byte limit."},
+                    detail={
+                        "code": "upload_too_large",
+                        "message": "The upload exceeds the configured byte limit.",
+                    },
                 )
             chunks.append(chunk)
     finally:
@@ -95,5 +98,8 @@ async def analyze(file: UploadFile = File(...)) -> dict[str, object]:  # noqa: B
         "modality": loaded.modality,
         "features": features,
         "source_file_persisted": False,
-        "interpretation": "Quantitative research features only; not a diagnosis or clinical recommendation.",
+        "interpretation": (
+            "Quantitative research features only; not a diagnosis or "
+            "clinical recommendation."
+        ),
     }
