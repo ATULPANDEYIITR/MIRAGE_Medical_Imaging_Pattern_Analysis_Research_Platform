@@ -1,9 +1,9 @@
 import asyncio
 import json
-import starlette.formparsers
 from io import BytesIO
 
 import numpy as np
+import starlette.formparsers
 from fastapi.testclient import TestClient
 from PIL import Image
 from starlette.formparsers import MultiPartException
