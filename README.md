@@ -9,9 +9,9 @@ MIRAGE is a research utility for inspecting medical-image files and calculating 
 - Versioned HTTP API with health and capability endpoints.
 - PNG, JPEG, and TIFF raster support using Pillow.
 - DICOM support using pydicom and NIfTI support using nibabel.
-- Input byte and decoded-pixel limits, dimensionality checks, and explicit error responses.
+- Raw multipart request-body, file-byte, and decoded-pixel limits; dimensionality checks; and explicit error responses.
 - Deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
-- Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
+- A raw-body ASGI guard rejects oversized multipart uploads before form parsing; file and decoded-pixel limits are also enforced. Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
 - Unit and API tests, GitHub Actions CI, dependency update automation, and a non-root container profile.
 
 ## Requirements
@@ -164,7 +164,7 @@ JSON response (no source-file persistence)
 - The application does not persist source images. Multipart uploads are closed after being read; NIfTI decoding uses a temporary file which is removed after loading.
 - DICOM parsing uses the pixel data and a constrained modality code for its result. Patient name, ID, birth date, institution, and other identifying fields are not returned or persisted.
 - Request filenames are not echoed in API responses or application logs.
-- Upload and voxel limits are enforced. Raster decompression-bomb warnings are treated as errors.
+- The raw multipart body is capped before Starlette parses it, and file/voxel limits are enforced again at the analysis boundary. Raster decompression-bomb warnings are treated as errors.
 - The service does not implement user identity, authentication, authorization, tenant isolation, audit trails, encryption-at-rest, or clinical data retention controls. Keep it on localhost or behind an approved security boundary.
 - Do not upload identifiable patient information to an unapproved environment.
 

@@ -1,10 +1,13 @@
+import asyncio
+import json
 from io import BytesIO
 
-import numpy as np
 from fastapi.testclient import TestClient
+import numpy as np
 from PIL import Image
 
 from mirage import api
+from mirage.api import RequestSecurityMiddleware
 from mirage.config import Settings
 
 client = TestClient(api.app)
@@ -14,6 +17,28 @@ def _png_bytes() -> bytes:
     buffer = BytesIO()
     Image.fromarray(np.arange(16, dtype=np.uint8).reshape(4, 4)).save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def _scope(headers: list[tuple[bytes, bytes]]) -> dict[str, object]:
+    return {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/v1/analyze",
+        "raw_path": b"/api/v1/analyze",
+        "query_string": b"",
+        "root_path": "",
+        "headers": headers,
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+
+
+def _response_body(messages: list[dict[str, object]]) -> dict[str, object]:
+    body = next(message["body"] for message in messages if message["type"] == "http.response.body")
+    return json.loads(body)
 
 
 def test_health_endpoint() -> None:
@@ -63,3 +88,64 @@ def test_enforces_upload_byte_limit(monkeypatch) -> None:
     )
     assert response.status_code == 413
     assert response.json()["detail"]["code"] == "upload_too_large"
+
+
+def test_rejects_declared_request_body_over_limit_before_reading() -> None:
+    middleware = RequestSecurityMiddleware(
+        app=lambda scope, receive, send: None,
+        max_upload_bytes=10,
+    )
+    messages: list[dict[str, object]] = []
+    receive_called = False
+
+    async def receive():
+        nonlocal receive_called
+        receive_called = True
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    asyncio.run(
+        middleware(
+            _scope([(b"content-length", str(10 + 64 * 1024 + 1).encode())]),
+            receive,
+            send,
+        )
+    )
+
+    assert receive_called is False
+    assert next(message["status"] for message in messages if message["type"] == "http.response.start") == 413
+    assert _response_body(messages)["detail"]["code"] == "request_too_large"
+
+
+def test_rejects_streamed_request_body_over_limit() -> None:
+    middleware = RequestSecurityMiddleware(
+        app=lambda scope, receive, send: None,
+        max_upload_bytes=10,
+    )
+    messages: list[dict[str, object]] = []
+    chunks = iter(
+        [
+            {"type": "http.request", "body": b"x" * 40_000, "more_body": True},
+            {"type": "http.request", "body": b"y" * 40_000, "more_body": True},
+        ]
+    )
+
+    async def receive():
+        return next(chunks)
+
+    async def send(message):
+        messages.append(message)
+
+    async def downstream(scope, inner_receive, inner_send):
+        while True:
+            message = await inner_receive()
+            if not message.get("more_body", False):
+                break
+
+    middleware = RequestSecurityMiddleware(downstream, max_upload_bytes=10)
+    asyncio.run(middleware(_scope([]), receive, send))
+
+    assert next(message["status"] for message in messages if message["type"] == "http.response.start") == 413
+    assert _response_body(messages)["detail"]["code"] == "request_too_large"
