@@ -1,7 +1,7 @@
 from io import BytesIO
 
-from fastapi.testclient import TestClient
 import numpy as np
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from mirage import api
