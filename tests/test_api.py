@@ -1,13 +1,16 @@
 import asyncio
 import json
+import starlette.formparsers
 from io import BytesIO
 
 import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
+from starlette.formparsers import MultiPartException
+from starlette.requests import Request
 
 from mirage import api
-from mirage.api import RequestSecurityMiddleware
+from mirage.api import RequestSecurityMiddleware, _RequestBodyTooLarge
 from mirage.config import Settings
 
 client = TestClient(api.app)
@@ -156,3 +159,61 @@ def test_rejects_streamed_request_body_over_limit() -> None:
 
     assert _response_status(messages) == 413
     assert _response_body(messages)["detail"]["code"] == "request_too_large"
+
+
+def test_streamed_upload_rejection_closes_parser_temporary_file(monkeypatch) -> None:
+    assert isinstance(_RequestBodyTooLarge(), MultiPartException)
+
+    created_files = []
+    original_spooled_file = starlette.formparsers.SpooledTemporaryFile
+
+    def track_spooled_file(*args, **kwargs):
+        temporary_file = original_spooled_file(*args, **kwargs)
+        created_files.append(temporary_file)
+        return temporary_file
+
+    monkeypatch.setattr(
+        starlette.formparsers, "SpooledTemporaryFile", track_spooled_file
+    )
+
+    boundary = b"mirage-upload-boundary"
+    multipart_headers = (
+        b"--"
+        + boundary
+        + b"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"large.bin\"\r\n"
+        + b"Content-Type: application/octet-stream\r\n\r\n"
+    )
+    chunks = iter(
+        [
+            {
+                "type": "http.request",
+                "body": multipart_headers + b"x" * 30_000,
+                "more_body": True,
+            },
+            {
+                "type": "http.request",
+                "body": b"y" * 40_000,
+                "more_body": True,
+            },
+        ]
+    )
+    messages: list[dict[str, object]] = []
+
+    async def receive():
+        return next(chunks)
+
+    async def send(message):
+        messages.append(message)
+
+    async def parse_multipart(scope, inner_receive, inner_send):
+        request = Request(scope, receive=inner_receive)
+        await request.form()
+
+    scope = _scope([(b"content-type", b"multipart/form-data; boundary=" + boundary)])
+    middleware = RequestSecurityMiddleware(parse_multipart, max_upload_bytes=10)
+    asyncio.run(middleware(scope, receive, send))
+
+    assert _response_status(messages) == 413
+    assert _response_body(messages)["detail"]["code"] == "request_too_large"
+    assert len(created_files) == 1
+    assert created_files[0].closed

@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from starlette.formparsers import MultiPartException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -16,8 +17,11 @@ settings = load_settings()
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 
-class _RequestBodyTooLarge(Exception):
+class _RequestBodyTooLarge(MultiPartException):
     """Raised when the raw multipart request exceeds its configured bound."""
+
+    def __init__(self) -> None:
+        super().__init__("The multipart request exceeds the configured upload limit.")
 
 
 class RequestSecurityMiddleware:
@@ -74,7 +78,7 @@ class RequestSecurityMiddleware:
             if message["type"] == "http.request":
                 received_bytes += len(message.get("body", b""))
                 if received_bytes > self.max_request_bytes:
-                    raise _RequestBodyTooLarge
+                    raise _RequestBodyTooLarge()
             return message
 
         try:
