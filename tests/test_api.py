@@ -660,3 +660,55 @@ def test_readiness_returns_503_for_a_newer_database_schema(
     setup_status = client.get("/api/v1/auth/setup-status")
     assert setup_status.status_code == 503
     assert setup_status.json()["detail"]["code"] == "database_schema_unsupported"
+
+
+def test_research_mutations_are_attributed_in_audit_events() -> None:
+    created = client.post(
+        "/api/v1/studies",
+        json={"name": "Audit workflow study"},
+    )
+    assert created.status_code == 201
+    study_id = created.json()["item"]["id"]
+
+    archived = client.patch(
+        f"/api/v1/studies/{study_id}",
+        json={"status": "archived"},
+    )
+    reopened = client.patch(
+        f"/api/v1/studies/{study_id}",
+        json={"status": "active"},
+    )
+    assert archived.status_code == 200
+    assert reopened.status_code == 200
+
+    analysis = client.post(
+        "/api/v1/analyze",
+        data={"study_id": study_id},
+        files={"file": ("not-stored-source.png", _png_bytes(), "image/png")},
+    )
+    assert analysis.status_code == 200
+
+    export = client.get(
+        "/api/v1/analyses/export.csv",
+        params={"study_id": study_id},
+    )
+    assert export.status_code == 200
+
+    response = client.get("/api/v1/audit-events", params={"limit": 100})
+    assert response.status_code == 200
+    events = response.json()["items"]
+    expected_actions = {
+        "study_created",
+        "study_status_updated",
+        "analysis_created",
+        "analysis_exported",
+    }
+    matching = [event for event in events if event["action"] in expected_actions]
+
+    assert expected_actions.issubset({event["action"] for event in matching})
+    assert all(event["actor_username"] == "test-admin" for event in matching)
+    assert all(event["request_id"] for event in matching)
+    analysis_event = next(event for event in matching if event["action"] == "analysis_created")
+    assert analysis_event["details"]["study_id"] == study_id
+    assert "filename" not in analysis_event["details"]
+    assert "not-stored-source.png" not in response.text
