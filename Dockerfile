@@ -17,6 +17,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY main.py ./main.py
+COPY scripts ./scripts
 RUN chown -R appuser:appuser /app
 
 USER 10001:10001
