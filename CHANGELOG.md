@@ -5,6 +5,8 @@
 - Add Argon2id local accounts, opaque server-side sessions, CSRF validation, login throttling, and admin/researcher/viewer role enforcement.
 - Add first-administrator bootstrap CLI, account management, last-admin protection, password-change session revocation, and account/authentication audit events.
 - Add a login screen and administrator user-management panel to the browser workspace.
+- Record authenticated study creation/status changes, completed analysis runs, and CSV exports with actor IDs, request IDs, and limited technical details; display recent activity for administrators.
+- Return a consistent readiness/database error for unsupported future SQLite schema versions without changing the database.
 
 - Neutralize spreadsheet-formula prefixes in user-controlled CSV study-name fields.
 - Restrict SQLite database and generated backup file modes on POSIX hosts; document Windows ACL requirements.
