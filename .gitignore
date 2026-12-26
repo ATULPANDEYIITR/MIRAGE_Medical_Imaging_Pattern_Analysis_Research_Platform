@@ -24,6 +24,10 @@ build/
 !.env.example
 data/
 uploads/
+backups/
+*.sqlite3
+*.sqlite3-*
+*.db
 *.dcm
 *.nii
 *.nii.gz
