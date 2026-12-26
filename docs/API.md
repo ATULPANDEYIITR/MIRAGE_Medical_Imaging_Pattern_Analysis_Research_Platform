@@ -30,10 +30,23 @@ Public routes include `/healthz`, `/readyz`, `/api/v1/auth/setup-status`, and `P
 
 ## Example requests
 
+Sign in and save the session cookie:
+
+```bash
+curl --fail-with-body -c mirage-cookies.txt -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"username":"mirage-admin","password":"YOUR_PASSWORD"}' \
+  http://127.0.0.1:8000/api/v1/auth/login \
+  -o mirage-login.json
+
+CSRF_TOKEN=$(python -c 'import json; print(json.load(open("mirage-login.json"))["csrf_token"])')
+```
+
 Create a study:
 
 ```bash
-curl --fail-with-body -X POST http://127.0.0.1:8000/api/v1/studies \
+curl --fail-with-body -b mirage-cookies.txt -X POST http://127.0.0.1:8000/api/v1/studies \
+  -H "X-MIRAGE-CSRF: $CSRF_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Synthetic MRI texture study","description":"Protocol A"}'
 ```
@@ -41,7 +54,8 @@ curl --fail-with-body -X POST http://127.0.0.1:8000/api/v1/studies \
 Analyze an image and attach the result:
 
 ```bash
-curl --fail-with-body -X POST http://127.0.0.1:8000/api/v1/analyze \
+curl --fail-with-body -b mirage-cookies.txt -X POST http://127.0.0.1:8000/api/v1/analyze \
+  -H "X-MIRAGE-CSRF: $CSRF_TOKEN" \
   -F "file=@sample.png" \
   -F "study_id=REPLACE_WITH_STUDY_UUID"
 ```
@@ -49,14 +63,22 @@ curl --fail-with-body -X POST http://127.0.0.1:8000/api/v1/analyze \
 List the most recent records for a study:
 
 ```bash
-curl "http://127.0.0.1:8000/api/v1/analyses?study_id=REPLACE_WITH_STUDY_UUID&limit=20&offset=0"
+curl --cookie mirage-cookies.txt \
+  "http://127.0.0.1:8000/api/v1/analyses?study_id=REPLACE_WITH_STUDY_UUID&limit=20&offset=0"
 ```
 
 Export a study:
 
 ```bash
-curl -o mirage-analyses.csv \
+curl --cookie mirage-cookies.txt -o mirage-analyses.csv \
   "http://127.0.0.1:8000/api/v1/analyses/export.csv?study_id=REPLACE_WITH_STUDY_UUID"
 ```
+
+Read the current account:
+
+```bash
+curl --cookie mirage-cookies.txt http://127.0.0.1:8000/api/v1/auth/me
+```
+
 
 Mutating authenticated requests must include the CSRF cookie value in the `X-MIRAGE-CSRF` header. Use `MIRAGE_COOKIE_SECURE=true` when serving through HTTPS; the application does not terminate TLS.
