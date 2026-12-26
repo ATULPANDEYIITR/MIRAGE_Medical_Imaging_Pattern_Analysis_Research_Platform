@@ -18,7 +18,7 @@ python -m uvicorn mirage.api:app --app-dir src --host 127.0.0.1 --port 8000
 
 On macOS or Linux, activate with `source .venv/bin/activate`. The default local database is `data/mirage.sqlite3`; the `data/` directory is ignored by Git.
 
-Open `http://127.0.0.1:8000`. Readiness is checked at `/readyz`; API documentation is at `/docs`.
+Create the first administrator with `python scripts/manage_users.py create-admin --username mirage-admin`. The command prompts for the password twice and refuses to create another first administrator once an active administrator exists. Then open `http://127.0.0.1:8000` and sign in. Readiness is checked at `/readyz`; API documentation is at `/docs`.
 
 ## Docker Compose
 
@@ -29,7 +29,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The service binds to loopback only, runs as UID 10001, uses a read-only root filesystem, drops Linux capabilities, enables `no-new-privileges`, and mounts a named volume at `/var/lib/mirage` for SQLite persistence. The readiness-based container health check includes a database query.
+The service binds to loopback only, runs as UID 10001, uses a read-only root filesystem, drops Linux capabilities, enables `no-new-privileges`, and mounts a named volume at `/var/lib/mirage` for SQLite persistence. The readiness-based container health check includes a database query. After the container starts for the first time, create the first administrator interactively with `docker compose exec -it mirage python scripts/manage_users.py create-admin --username mirage-admin`.
 
 Stop the service without deleting its named volume:
 
