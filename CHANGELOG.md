@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Neutralize spreadsheet-formula prefixes in user-controlled CSV study-name fields.
+- Restrict SQLite database and generated backup file modes on POSIX hosts; document Windows ACL requirements.
+- Improve keyboard access to the image-file selector and exercise dashboard, database readiness, backup, and restart persistence in the container workflow.
+
+- Add a responsive browser research workspace with study create/search/archive/reopen controls, image analysis, saved-result browsing, pagination, and CSV export.
+- Add a schema-versioned SQLite store for study metadata and derived feature results; original image files and pixels remain transient.
+- Add database readiness checks, persistent Docker volume configuration, and a consistent verified SQLite backup/restore CLI.
+- Add database, API, user, security, and deployment documentation and integration tests.
+
+- Execute image decoding and feature extraction in AnyIO worker threads to keep CPU-heavy processing off the asynchronous request loop.
+- Add a configurable per-process concurrency limit for uploads and analyses.
+- Reject malformed or duplicated `Content-Length` headers on image-analysis requests.
+- Add server-generated request IDs, safe key-value request logging, and response correlation headers.
+- Add a Docker build-context denylist for local secrets, medical-image files, user data, Git metadata, and development artifacts.
+- Document the updated processing architecture, resource limits, and security boundary.
+
 ## 0.1.0 - 2026-12-23
 
 - Replace the initialization scaffold with a research-only medical image analysis API.

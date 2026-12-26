@@ -2,10 +2,24 @@
 
 ## Current repository state
 
-- Default branch: main
-- Latest implementation and verification base: a980746e2fc38f4e13368ff51c85f0350c6e0f08
-- Original source preserved on backup-before-agent: 8d6a0b27d2c93c96187c833303b7c34a55f1beb6
-- Current CI run: 51235282123, successful.
+- Default branch: `main`; it remains unchanged at `552015f9ab909c7109c355fa4627eba127992c3a`.
+- Original source history is preserved on `backup-before-agent`.
+- Active development branch: `upgrade/async-analysis-request-hardening`.
+- Pull request: [#6 — Bound asynchronous image analysis and harden request ingress](https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform/pull/6). Open, not merged.
+- Current product scope: responsive single-workspace dashboard, image analysis, SQLite study/result history, CSV export, persistent Compose volume, and verified backup/restore utility.
+- Last full passing CI for the expanded workspace integration: [run 51912240456](https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform/actions/runs/51912240456), commit `f181d159149542222fbaf77cdb26cfac2beb059e`. All five jobs passed; each Python 3.11/3.12/3.13 job ran 71 tests with 94.17% coverage and passed Ruff, wheel build, and compilation.
+- Changes after that run added the backup/restore CLI, extra CSV and file-permission hardening, deployment smoke checks, and additional tests. Their follow-up GitHub Actions runs are queued/in progress and must pass before this latest revision can be treated as fully validated.
+
+## Current implementation
+
+- Moved image decoding and feature extraction into AnyIO worker threads; bounded per-process analysis concurrency.
+- Added strict malformed/duplicate `Content-Length` rejection, response request IDs, security headers, and payload-free request logs.
+- Added a browser dashboard with workspace metrics, create/search/select/archive/reopen studies, image upload analysis, result display, history pagination, and CSV export.
+- Added SQLite study and derived-result persistence. Source image bytes, source pixels, submitted filenames, and patient-identifying DICOM fields are not saved.
+- Added database readiness, a persistent named Docker volume, schema version tracking, indexes, and API error handling for database failures.
+- Added an online SQLite backup/restore utility, integrity checks, POSIX owner-only database/backup permissions, and CSV spreadsheet-formula neutralization for study names.
+- Added restrictive static asset CSP, keyboard access to the upload selector, and updated API/database/user/deployment/security documentation.
+- Added a Docker smoke workflow for dashboard endpoints, readiness, backup creation, non-root identity, filesystem restrictions, and persistence across service restart.
 
 ## Completed
 
