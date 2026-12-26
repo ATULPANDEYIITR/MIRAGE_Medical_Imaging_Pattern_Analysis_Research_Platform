@@ -11,21 +11,16 @@
 
 - Main branch remains unchanged at `552015f9ab909c7109c355fa4627eba127992c3a`.
 - Development branch: `upgrade/async-analysis-request-hardening`.
-- Latest branch head: `92b87ce6ede4f938b821adc4e74b951f03d0f5c7`.
-- Pull request: [#6 — Bound asynchronous image analysis and harden request ingress](https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform/pull/6), open and ready for review; not merged.
-- Final branch validation: [GitHub Actions run 51909083923](https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform/actions/runs/51909083923), all five jobs successful.
-- Python 3.11, 3.12, and 3.13 each: 51 tests passed, 96.98% coverage, Ruff passed, wheel build passed, and bytecode compilation passed.
-- Dependency security audit passed with the single documented CVE-2026-137940 exception.
-- Docker Compose config/build/startup, health/capabilities, UID 10001, read-only application filesystem, writable `/tmp`, and shutdown checks passed.
+- Latest product additions: SQLite workspace, browser dashboard, derived-result history, CSV export, persistent container volume, and verified database backup/restore utility.
+- Pull request #6 remains open and targets `main`; no merge has been performed.
+- The earlier request-hardening baseline CI passed all five jobs. The expanded workspace CI is being rerun after implementation and lint corrections; do not treat the earlier coverage total as validation of the new features.
 
-## Upgrade implementation
+## Product implementation
 
-- Moved image decoding and feature extraction into AnyIO worker threads so numerical work does not block the ASGI event loop.
-- Added the `MIRAGE_MAX_CONCURRENT_ANALYSES` positive-integer setting (default 2), process-local capacity limiting, and capability disclosure.
-- Rejected malformed, non-ASCII, and duplicate `Content-Length` headers before multipart parsing.
-- Added generated `X-Request-ID` response headers and safe request logs containing method, fixed route path, status code, and elapsed time.
-- Added `.dockerignore` exclusions for local secrets, medical-image/raster data, uploads/data folders, Git metadata, and development artifacts.
-- Added `docs/ARCHITECTURE.md` and `docs/SECURITY.md`; updated README, changelog, configuration examples, and API/configuration regression tests.
+- Added a responsive browser interface served from FastAPI, with workspace metrics, study create/search/select/archive/reopen controls, image analysis, feature display, saved-result history, pagination, and CSV export.
+- Added a schema-versioned SQLite repository for study metadata and derived numerical features. The original image bytes, source pixels, submitted filenames, and patient-identifying DICOM metadata are not persisted.
+- Added database readiness checks, a dedicated Compose named volume, and an online backup/restore utility with integrity verification.
+- Added database, deployment, API, and user documentation.
 
 ## Completed
 
