@@ -157,6 +157,40 @@ async function loadUsers() {
   }
 }
 
+async function loadAuditEvents() {
+  if (!state.currentUser || state.currentUser.role !== "admin") return;
+  const result = await api("/api/v1/audit-events?limit=50");
+  const body = byId("audit-rows");
+  body.replaceChildren();
+  if (result.items.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.className = "empty-state";
+    cell.textContent = "No activity events have been recorded.";
+    row.append(cell);
+    body.append(row);
+    return;
+  }
+  result.items.forEach((event) => {
+    const row = document.createElement("tr");
+    const actor = document.createElement("td");
+    actor.textContent = event.actor_username || "System";
+    const action = document.createElement("td");
+    action.textContent = event.action;
+    const resource = document.createElement("td");
+    resource.textContent = event.resource_type +
+      (event.resource_id ? " · " + event.resource_id.slice(0, 8) : "");
+    const created = document.createElement("td");
+    created.textContent = formatDate(event.created_at);
+    const requestId = document.createElement("td");
+    requestId.textContent = event.request_id ? event.request_id.slice(0, 12) : "—";
+    if (event.request_id) requestId.title = event.request_id;
+    row.append(actor, action, resource, created, requestId);
+    body.append(row);
+  });
+}
+
 function formatDate(value) {
   if (!value) return "—";
   const date = new Date(value);
@@ -378,6 +412,7 @@ async function refreshWorkspace() {
   await Promise.all([loadSummary(), loadStudies()]);
   await loadAnalyses();
   await loadUsers();
+  await loadAuditEvents();
 }
 
 async function checkService() {
@@ -493,6 +528,12 @@ byId("login-form").addEventListener("submit", async (event) => {
   } finally {
     button.disabled = false;
   }
+});
+
+byId("refresh-audit").addEventListener("click", () => {
+  loadAuditEvents().catch((error) => {
+    byId("user-message").textContent = error.message;
+  });
 });
 
 byId("logout-button").addEventListener("click", async () => {
