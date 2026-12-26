@@ -1,4 +1,5 @@
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -88,6 +89,7 @@ def test_rejects_database_schema_newer_than_application(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="newer"):
         ResearchStore(path)
+
 
 def test_database_backup_and_restore_cli_round_trip(tmp_path) -> None:
     import subprocess
