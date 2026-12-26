@@ -5,16 +5,30 @@
 - Bounded raw multipart request bodies, uploaded file bytes, and decoded pixel/voxel counts.
 - Strict rejection of duplicated or malformed `Content-Length` headers on the analysis route.
 - Pillow decompression-bomb warnings are treated as errors by the raster decoder.
-- Uploads are transient; NIfTI temporary files are created in a managed temporary directory.
-- Submitted filenames and patient-identifying DICOM metadata are not returned by the API.
+- Uploads are transient; NIfTI temporary files are created in a managed temporary directory and removed after loading.
+- Source image bytes, source pixels, submitted filenames, and patient-identifying DICOM attributes are not persisted or returned.
+- Derived numeric feature values and study names/descriptions are persisted in SQLite. Do not put direct patient identifiers in study metadata.
+- Parameterized SQL, foreign-key enforcement, short-lived connections, busy timeouts, WAL, and schema-version checks are used by the SQLite repository.
 - Analysis concurrency is bounded per application process, and decode/feature extraction runs outside the event loop.
 - Server-generated `X-Request-ID` response headers and key-value request logs support operational correlation. Logs omit query strings, request bodies, filenames, and image metadata.
-- Docker build contexts exclude common local secrets, imaging files, local data directories, Git metadata, and development artifacts.
-- Docker Compose binds to loopback and uses a non-root user, read-only root filesystem, dropped capabilities, and `no-new-privileges`.
+- The browser application uses same-origin requests, a restrictive Content Security Policy for its static assets, and DOM `textContent` for user-entered study values.
+- Docker build contexts exclude common local secrets, imaging files, local data directories, Git metadata, backups, and development artifacts.
+- Docker Compose binds to loopback and uses a non-root user, read-only root filesystem, a persistent database volume, dropped capabilities, and `no-new-privileges`.
+- The database backup/restore tool uses SQLite's online backup API and verifies the destination with `PRAGMA integrity_check`.
 
 ## Not implemented
 
-The service does not provide authentication, authorization, tenant isolation, transport TLS termination, audit trails for identified users, encryption-at-rest, retention controls, backups, or clinical governance. Deployments beyond localhost require an institution-approved security architecture in front of the service and a separate privacy and clinical review.
+The service does not provide user identity, authentication, authorization, tenant isolation, identified-user audit trails, TLS termination, encryption-at-rest, retention policies, immutable logs, or clinical governance. The dashboard and APIs are available to any process that can reach the loopback listener. Keep the service local or put it behind an institution-approved identity-aware gateway and network boundary before shared access.
+
+No clinical validation, diagnostic model, or device-quality certification is provided. Do not use this system for diagnosis, screening, triage, monitoring, or treatment decisions.
+
+## Data handling and backups
+
+- Source images are processed transiently; derived results and study metadata remain in the SQLite database until the database is deleted.
+- The database and exported CSV files may contain sensitive research information. Restrict filesystem permissions and protect off-host backups.
+- SQLite backup must use the provided tool or the SQLite backup API. Do not copy the live database file using ordinary file-copy tools while WAL may be active.
+- Backup files are not encrypted by MIRAGE. Protect them using the storage and key-management controls approved for the environment.
+- Study descriptions are free text. User warnings are provided, but the software cannot reliably detect every identifying string. Use coded research metadata only.
 
 ## Pillow advisory exception
 
@@ -24,5 +38,6 @@ The dependency audit currently ignores only CVE-2026-137940 because the upstream
 
 - Do not expose the unauthenticated service directly to the public internet.
 - Do not submit identifiable patient data to an environment that has not been approved for that data.
-- Keep the image-size and voxel limits appropriate for the memory available to the service.
+- Keep upload, voxel, and concurrency limits appropriate for the memory and CPU available to the service.
+- Protect the database volume, CSV exports, and database backups as research data.
 - Re-run dependency audits and review the upstream Pillow advisory when maintaining the dependency constraints.
