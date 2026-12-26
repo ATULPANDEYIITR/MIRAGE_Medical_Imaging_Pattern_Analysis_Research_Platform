@@ -416,7 +416,9 @@ class ResearchStore:
         with self._connection() as connection:
             connection.execute(
                 """
-                INSERT INTO users(id, username, password_hash, role, is_active, created_at, updated_at)
+                INSERT INTO users(
+                    id, username, password_hash, role, is_active, created_at, updated_at
+                )
                 VALUES (?, ?, ?, ?, 1, ?, ?)
                 """,
                 (user_id, username.casefold(), password_hash, role, timestamp, timestamp),
