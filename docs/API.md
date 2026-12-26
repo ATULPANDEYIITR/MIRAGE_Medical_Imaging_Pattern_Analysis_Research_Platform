@@ -2,12 +2,21 @@
 
 The interactive OpenAPI reference is served at `/docs` while the local service is running.
 
-All research and account-management routes except setup status and login require an active session. Mutating routes require the CSRF cookie in the `X-MIRAGE-CSRF` request header. Administrator-only routes additionally enforce the `admin` role; research mutations require `admin` or `researcher`; `viewer` is read-only. All routes are same-origin. JSON validation errors use FastAPI's standard 422 response. Application errors return a `detail` object containing a stable `code` and safe `message`. Responses include `X-Request-ID`.
+Public routes include `/healthz`, `/readyz`, `/api/v1/auth/setup-status`, and `POST /api/v1/auth/login`. All research and account-management routes except those public routes require an active session. Mutating routes require the CSRF cookie in the `X-MIRAGE-CSRF` request header. Administrator-only routes additionally enforce the `admin` role; research mutations require `admin` or `researcher`; `viewer` is read-only. All routes are same-origin. JSON validation errors use FastAPI's standard 422 response. Application errors return a `detail` object containing a stable `code` and safe `message`. Database unavailability returns `503 database_unavailable`; a future schema version returns `503 database_schema_unsupported` without modifying the database. Responses include `X-Request-ID`.
 
 | Method | Route | Purpose |
 |---|---|---|
 | GET | `/healthz` | Process liveness |
 | GET | `/readyz` | Database readiness |
+| GET | `/api/v1/auth/setup-status` | Whether initial administrator setup has been completed (public) |
+| POST | `/api/v1/auth/login` | Sign in and establish session/CSRF cookies (public) |
+| GET | `/api/v1/auth/me` | Read the current session/account |
+| POST | `/api/v1/auth/logout` | Revoke the current session |
+| POST | `/api/v1/auth/change-password` | Change password and revoke sessions |
+| GET | `/api/v1/users` | List accounts (administrator only) |
+| POST | `/api/v1/users` | Create an account (administrator only) |
+| PATCH | `/api/v1/users/{user_id}` | Update role/active state (administrator only) |
+| GET | `/api/v1/audit-events` | Read account/authentication audit events (administrator only) |
 | GET | `/api/v1/capabilities` | Formats, limits, retention and research-scope declaration |
 | GET | `/api/v1/dashboard/summary` | Active/archived study and analysis counts |
 | GET | `/api/v1/studies` | Search/list studies; optional `status`, `q`, `limit`, `offset` |
@@ -50,4 +59,4 @@ curl -o mirage-analyses.csv \
   "http://127.0.0.1:8000/api/v1/analyses/export.csv?study_id=REPLACE_WITH_STUDY_UUID"
 ```
 
-The API does not implement authentication or authorization. Keep it on loopback or behind an institution-approved access-control boundary.
+Mutating authenticated requests must include the CSRF cookie value in the `X-MIRAGE-CSRF` header. Use `MIRAGE_COOKIE_SECURE=true` when serving through HTTPS; the application does not terminate TLS.
