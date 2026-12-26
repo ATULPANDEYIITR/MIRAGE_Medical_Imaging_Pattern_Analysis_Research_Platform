@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sqlite3
 from io import BytesIO
 
 import numpy as np
@@ -470,3 +471,28 @@ def test_csv_export_neutralizes_formula_like_study_names() -> None:
 
     assert export.status_code == 200
     assert "'=HYPERLINK" in export.text
+
+
+def test_readiness_returns_503_for_a_newer_database_schema(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "future-schema.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA user_version = 99")
+
+    monkeypatch.setattr(
+        api,
+        "settings",
+        Settings(
+            max_upload_bytes=api.settings.max_upload_bytes,
+            max_voxels=api.settings.max_voxels,
+            max_concurrent_analyses=api.settings.max_concurrent_analyses,
+            database_path=str(path),
+        ),
+    )
+    monkeypatch.setattr(api, "research_store", None)
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_schema_unsupported"
