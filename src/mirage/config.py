@@ -23,10 +23,12 @@ class Settings:
 
     max_upload_bytes: int = 25 * 1024 * 1024
     max_voxels: int = 10_000_000
+    max_concurrent_analyses: int = 2
 
 
 def load_settings() -> Settings:
     return Settings(
         max_upload_bytes=_positive_int("MIRAGE_MAX_UPLOAD_BYTES", 25 * 1024 * 1024),
         max_voxels=_positive_int("MIRAGE_MAX_VOXELS", 10_000_000),
+        max_concurrent_analyses=_positive_int("MIRAGE_MAX_CONCURRENT_ANALYSES", 2),
     )

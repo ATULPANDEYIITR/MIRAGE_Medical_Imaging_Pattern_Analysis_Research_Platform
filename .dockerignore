@@ -1,0 +1,29 @@
+# Keep local secrets, imaging data, Git metadata, and development artifacts
+# out of the Docker build context.
+.git
+.github
+.venv
+venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+dist
+build
+*.egg-info
+.env
+.env.*
+data
+uploads
+*.dcm
+*.dicom
+*.nii
+*.nii.gz
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.log
