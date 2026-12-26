@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sqlite3
 from io import BytesIO
 
 import numpy as np
@@ -635,3 +636,23 @@ def test_admin_audit_endpoint_lists_account_activity() -> None:
     assert response.status_code == 200
     actions = [event["action"] for event in response.json()["items"]]
     assert "user_created" in actions
+
+
+def test_readiness_returns_503_for_a_newer_database_schema(
+    tmp_path, monkeypatch
+) -> None:
+    database_path = tmp_path / "future-schema.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("PRAGMA user_version = 99")
+
+    monkeypatch.setattr(
+        api,
+        "settings",
+        Settings(database_path=str(database_path)),
+    )
+    monkeypatch.setattr(api, "research_store", None)
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "database_schema_unsupported"
