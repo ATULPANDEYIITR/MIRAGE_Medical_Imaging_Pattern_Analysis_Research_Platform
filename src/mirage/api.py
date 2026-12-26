@@ -35,7 +35,11 @@ from mirage.security import (
     validate_password,
     verify_password,
 )
-from mirage.storage import LastAdministratorError, ResearchStore
+from mirage.storage import (
+    LastAdministratorError,
+    ResearchStore,
+    UnsupportedDatabaseSchema,
+)
 
 settings = load_settings()
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
@@ -635,6 +639,14 @@ async def health() -> dict[str, str]:
 async def readiness() -> dict[str, str]:
     try:
         get_store().health_check()
+    except UnsupportedDatabaseSchema:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "database_schema_unsupported",
+                "message": "The database schema is newer than this MIRAGE version supports.",
+            },
+        ) from None
     except (sqlite3.Error, OSError):
         raise HTTPException(
             status_code=503,
