@@ -19,6 +19,10 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+class UnsupportedDatabaseSchema(RuntimeError):
+    """Raised when the database was created by a newer MIRAGE schema."""
+
+
 class ResearchStore:
     """Small transactional repository using one short-lived SQLite connection per call."""
 
@@ -60,7 +64,7 @@ class ResearchStore:
             connection.execute("PRAGMA journal_mode = WAL")
             version = int(connection.execute("PRAGMA user_version").fetchone()[0])
             if version > self.SCHEMA_VERSION:
-                raise RuntimeError(
+                raise UnsupportedDatabaseSchema(
                     "The MIRAGE database schema is newer than this application supports."
                 )
             if version == self.SCHEMA_VERSION:
