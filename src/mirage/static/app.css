@@ -144,3 +144,9 @@ td strong { color: #e5edf7; font-size: 10px; }
   .topbar-meta { gap: 6px; }
   .user-identity { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+.admin-audit-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 24px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.admin-audit-heading .eyebrow { margin-bottom: 5px; }
+.admin-audit-heading h3 { font-size: 14px; }
+.admin-panel table td { max-width: 180px; overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 760px) { .admin-audit-heading { align-items: flex-start; flex-direction: column; } }
