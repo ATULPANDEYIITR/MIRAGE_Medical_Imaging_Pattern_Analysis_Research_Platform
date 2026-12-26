@@ -436,7 +436,7 @@ async def unsupported_database_schema_handler(
 
 @app.get("/api/v1/auth/setup-status", tags=["authentication"])
 async def auth_setup_status() -> dict[str, bool]:
-    return {"initialized": get_store().user_count() > 0}
+    return {"initialized": get_store().active_admin_count() > 0}
 
 
 @app.post("/api/v1/auth/login", tags=["authentication"])
