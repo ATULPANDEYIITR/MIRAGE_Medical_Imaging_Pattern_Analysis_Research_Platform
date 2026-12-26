@@ -9,13 +9,15 @@ import sqlite3
 import threading
 import time
 import uuid
+from datetime import UTC, datetime
+from hmac import compare_digest
 from pathlib import Path
 from typing import Literal
 
 import anyio
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from starlette.formparsers import MultiPartException
 from starlette.responses import JSONResponse
 from starlette.staticfiles import StaticFiles
@@ -24,7 +26,17 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from mirage import __version__
 from mirage.config import load_settings
 from mirage.imaging import ImagingError, LoadedImage, analyze_array, load_image_bytes
-from mirage.storage import ResearchStore
+from mirage.security import (
+    DUMMY_PASSWORD_HASH,
+    hash_password,
+    new_token,
+    normalize_username,
+    token_hash,
+    username_hash,
+    validate_password,
+    verify_password,
+)
+from mirage.storage import LastAdministratorError, ResearchStore
 
 settings = load_settings()
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
@@ -33,6 +45,8 @@ logger = logging.getLogger("mirage.http")
 research_store: ResearchStore | None = None
 _store_lock = threading.Lock()
 STATIC_DIR = Path(__file__).parent / "static"
+SESSION_COOKIE_NAME = "mirage_session"
+CSRF_COOKIE_NAME = "mirage_csrf"
 
 
 def get_store() -> ResearchStore:
@@ -87,6 +101,7 @@ class RequestSecurityMiddleware:
             return
 
         request_id = uuid.uuid4().hex
+        scope.setdefault("state", {})["request_id"] = request_id
         started_at = time.perf_counter()
         response_status = 500
 
@@ -218,6 +233,148 @@ class StudyStatusUpdate(BaseModel):
     status: Literal["active", "archived"]
 
 
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=32)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str) -> str:
+        return normalize_username(value)
+
+
+class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=32)
+    password: str = Field(min_length=12, max_length=128)
+    role: Literal["admin", "researcher", "viewer"] = "researcher"
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str) -> str:
+        return normalize_username(value)
+
+    @field_validator("password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return validate_password(value)
+
+
+class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "researcher", "viewer"] | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def require_an_update(self) -> "UserUpdate":
+        if self.role is None and self.is_active is None:
+            raise ValueError("At least one user property must be supplied.")
+        return self
+
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return validate_password(value)
+
+
+def _http_error(status_code: int, code: str, message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status_code,
+        detail={"code": code, "message": message},
+    )
+
+
+def _request_id(request: Request) -> str | None:
+    return request.scope.get("state", {}).get("request_id")
+
+
+def _current_session(request: Request) -> dict[str, object]:
+    raw_token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not raw_token:
+        raise _http_error(401, "authentication_required", "Sign in to access this resource.")
+    session = get_store().get_session(token_hash(raw_token))
+    if session is None:
+        raise _http_error(401, "session_invalid", "Your session is invalid or expired. Sign in again.")
+    return session
+
+
+def _require_roles(*roles: str):
+    def dependency(request: Request) -> dict[str, object]:
+        session = _current_session(request)
+        if session["role"] not in roles:
+            raise _http_error(403, "permission_denied", "Your account does not have permission for this action.")
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME, "")
+            csrf_header = request.headers.get("x-mirage-csrf", "")
+            expected_hash = str(session["csrf_hash"])
+            if (
+                not csrf_cookie
+                or not csrf_header
+                or not compare_digest(csrf_cookie, csrf_header)
+                or not compare_digest(token_hash(csrf_header), expected_hash)
+            ):
+                raise _http_error(403, "csrf_validation_failed", "The security token is missing or invalid.")
+        return session
+
+    return dependency
+
+
+require_authenticated = _require_roles("admin", "researcher", "viewer")
+require_researcher = _require_roles("admin", "researcher")
+require_admin = _require_roles("admin")
+
+
+def _set_auth_cookies(
+    response: Response, session_token: str, csrf_token: str, ttl_seconds: int
+) -> None:
+    cookie_options = {
+        "max_age": ttl_seconds,
+        "path": "/",
+        "secure": settings.cookie_secure,
+        "samesite": "lax",
+    }
+    response.set_cookie(
+        SESSION_COOKIE_NAME,
+        session_token,
+        httponly=True,
+        **cookie_options,
+    )
+    response.set_cookie(
+        CSRF_COOKIE_NAME,
+        csrf_token,
+        httponly=False,
+        **cookie_options,
+    )
+
+
+def _clear_auth_cookies(response: Response) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    response.delete_cookie(
+        CSRF_COOKIE_NAME,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=False,
+        samesite="lax",
+    )
+
+
 app = FastAPI(
     title="MIRAGE Medical Imaging Pattern Analysis Research Platform",
     version=__version__,
@@ -244,6 +401,213 @@ async def database_error_handler(_request, exc: sqlite3.Error) -> JSONResponse:
             }
         },
     )
+
+
+@app.get("/api/v1/auth/setup-status", tags=["authentication"])
+async def auth_setup_status() -> dict[str, bool]:
+    return {"initialized": get_store().user_count() > 0}
+
+
+@app.post("/api/v1/auth/login", tags=["authentication"])
+async def login(payload: LoginRequest, request: Request, response: Response) -> dict[str, object]:
+    key = username_hash(payload.username)
+    remaining = get_store().login_lock_remaining(key)
+    if remaining > 0:
+        raise _http_error(
+            429,
+            "login_temporarily_locked",
+            "Too many sign-in attempts. Try again later.",
+        )
+
+    user = get_store().get_user_by_username(payload.username)
+    password_hash = str(user["password_hash"]) if user else DUMMY_PASSWORD_HASH
+    verified = verify_password(password_hash, payload.password)
+    if user is None or not verified or not user["is_active"]:
+        locked = get_store().record_login_failure(
+            key,
+            max_attempts=settings.login_max_attempts,
+            window_seconds=settings.login_window_seconds,
+            lock_seconds=settings.login_lock_seconds,
+        )
+        get_store().record_audit_event(
+            None, "login_failed", "authentication", None, _request_id(request)
+        )
+        if locked:
+            raise _http_error(
+                429,
+                "login_temporarily_locked",
+                "Too many sign-in attempts. Try again later.",
+            )
+        raise _http_error(401, "invalid_credentials", "Username or password is incorrect.")
+
+    get_store().clear_login_failures(key)
+    session_token = new_token()
+    csrf_token = new_token()
+    session = get_store().create_session(
+        str(user["id"]),
+        token_hash(session_token),
+        token_hash(csrf_token),
+        settings.session_ttl_seconds,
+    )
+    get_store().record_audit_event(
+        str(user["id"]),
+        "login_succeeded",
+        "session",
+        str(session["id"]),
+        _request_id(request),
+    )
+    _set_auth_cookies(response, session_token, csrf_token, settings.session_ttl_seconds)
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "user": {
+            "id": user["id"],
+            "username": user["username"],
+            "role": user["role"],
+        },
+        "csrf_token": csrf_token,
+        "expires_at": session["expires_at"],
+    }
+
+
+@app.get("/api/v1/auth/me", tags=["authentication"])
+async def auth_me(
+    request: Request,
+    session: dict[str, object] = Depends(require_authenticated),
+) -> dict[str, object]:
+    return {
+        "user": {
+            "id": session["user_id"],
+            "username": session["username"],
+            "role": session["role"],
+        },
+        "csrf_token": request.cookies.get(CSRF_COOKIE_NAME, ""),
+        "expires_at": session["expires_at"],
+    }
+
+
+@app.post("/api/v1/auth/logout", tags=["authentication"])
+async def logout(
+    request: Request,
+    response: Response,
+    session: dict[str, object] = Depends(require_authenticated),
+) -> dict[str, str]:
+    raw_token = request.cookies.get(SESSION_COOKIE_NAME, "")
+    get_store().revoke_session(token_hash(raw_token))
+    get_store().record_audit_event(
+        str(session["user_id"]),
+        "logout",
+        "session",
+        str(session["session_id"]),
+        _request_id(request),
+    )
+    _clear_auth_cookies(response)
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "signed_out"}
+
+
+@app.post("/api/v1/auth/change-password", tags=["authentication"])
+async def change_password(
+    payload: PasswordChange,
+    request: Request,
+    response: Response,
+    session: dict[str, object] = Depends(require_authenticated),
+) -> dict[str, str]:
+    user = get_store().get_user_by_username(str(session["username"]))
+    if user is None or not verify_password(str(user["password_hash"]), payload.current_password):
+        raise _http_error(400, "current_password_incorrect", "The current password is incorrect.")
+    if payload.current_password == payload.new_password:
+        raise _http_error(400, "password_unchanged", "Choose a different new password.")
+    get_store().update_password(
+        str(session["user_id"]), hash_password(payload.new_password)
+    )
+    get_store().record_audit_event(
+        str(session["user_id"]),
+        "password_changed",
+        "user",
+        str(session["user_id"]),
+        _request_id(request),
+    )
+    _clear_auth_cookies(response)
+    return {"status": "password_changed", "message": "Sign in again using your new password."}
+
+
+@app.get("/api/v1/users", tags=["administration"])
+async def list_users(
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _session: dict[str, object] = Depends(require_admin),
+) -> dict[str, object]:
+    users, total = get_store().list_users(limit=limit, offset=offset)
+    return {"items": users, "total": total, "limit": limit, "offset": offset}
+
+
+@app.post("/api/v1/users", status_code=201, tags=["administration"])
+async def create_user(
+    payload: UserCreate,
+    request: Request,
+    _session: dict[str, object] = Depends(require_admin),
+) -> dict[str, object]:
+    try:
+        user = get_store().create_user(
+            payload.username, hash_password(payload.password), payload.role
+        )
+    except sqlite3.IntegrityError:
+        raise _http_error(409, "username_exists", "That username is already in use.") from None
+    get_store().record_audit_event(
+        str(_session["user_id"]),
+        "user_created",
+        "user",
+        str(user["id"]),
+        _request_id(request),
+        {"role": payload.role},
+    )
+    return {"item": user}
+
+
+@app.patch("/api/v1/users/{user_id}", tags=["administration"])
+async def update_user(
+    user_id: str,
+    payload: UserUpdate,
+    request: Request,
+    _session: dict[str, object] = Depends(require_admin),
+) -> dict[str, object]:
+    if user_id == str(_session["user_id"]) and (
+        payload.is_active is False or payload.role not in (None, "admin")
+    ):
+        raise _http_error(
+            409,
+            "cannot_change_own_admin_access",
+            "An administrator cannot disable or demote their own account.",
+        )
+    try:
+        user = get_store().update_user(
+            user_id, role=payload.role, is_active=payload.is_active
+        )
+    except LastAdministratorError as exc:
+        raise _http_error(409, "last_administrator_required", str(exc)) from None
+    if user is None:
+        raise _http_error(404, "user_not_found", "The requested user does not exist.")
+    if payload.is_active is False:
+        get_store().revoke_user_sessions(user_id)
+    get_store().record_audit_event(
+        str(_session["user_id"]),
+        "user_updated",
+        "user",
+        user_id,
+        _request_id(request),
+        {"role": user["role"], "is_active": user["is_active"]},
+    )
+    return {"item": user}
+
+
+@app.get("/api/v1/audit-events", tags=["administration"])
+async def list_audit_events(
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _session: dict[str, object] = Depends(require_admin),
+) -> dict[str, object]:
+    events, total = get_store().list_audit_events(limit=limit, offset=offset)
+    return {"items": events, "total": total, "limit": limit, "offset": offset}
 
 
 @app.get("/", include_in_schema=False)
@@ -276,7 +640,7 @@ async def readiness() -> dict[str, str]:
     }
 
 
-@app.get("/api/v1/capabilities", tags=["research"])
+@app.get("/api/v1/capabilities", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def capabilities() -> dict[str, object]:
     import importlib.util
 
@@ -302,12 +666,12 @@ async def capabilities() -> dict[str, object]:
     }
 
 
-@app.get("/api/v1/dashboard/summary", tags=["research"])
+@app.get("/api/v1/dashboard/summary", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def dashboard_summary() -> dict[str, object]:
     return get_store().dashboard_summary()
 
 
-@app.get("/api/v1/studies", tags=["research"])
+@app.get("/api/v1/studies", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def list_studies(
     status: Literal["active", "archived"] | None = None,
     q: str | None = Query(default=None, max_length=120),
@@ -320,13 +684,13 @@ async def list_studies(
     return {"items": records, "total": total, "limit": limit, "offset": offset}
 
 
-@app.post("/api/v1/studies", status_code=201, tags=["research"])
+@app.post("/api/v1/studies", status_code=201, tags=["research"], dependencies=[Depends(require_researcher)])
 async def create_study(payload: StudyCreate) -> dict[str, object]:
     study = get_store().create_study(payload.name, payload.description)
     return {"item": study}
 
 
-@app.get("/api/v1/studies/{study_id}", tags=["research"])
+@app.get("/api/v1/studies/{study_id}", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def get_study(study_id: str) -> dict[str, object]:
     study = get_store().get_study(study_id)
     if study is None:
@@ -337,7 +701,7 @@ async def get_study(study_id: str) -> dict[str, object]:
     return {"item": study}
 
 
-@app.patch("/api/v1/studies/{study_id}", tags=["research"])
+@app.patch("/api/v1/studies/{study_id}", tags=["research"], dependencies=[Depends(require_researcher)])
 async def update_study(study_id: str, payload: StudyStatusUpdate) -> dict[str, object]:
     study = get_store().set_study_status(study_id, payload.status)
     if study is None:
@@ -364,7 +728,7 @@ def _safe_csv_text(value: object) -> str:
     return text
 
 
-@app.get("/api/v1/analyses/export.csv", tags=["research"])
+@app.get("/api/v1/analyses/export.csv", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def export_analyses(
     study_id: str | None = None,
     limit: int = Query(default=10000, ge=1, le=10000),
@@ -429,7 +793,7 @@ async def export_analyses(
     )
 
 
-@app.get("/api/v1/analyses", tags=["research"])
+@app.get("/api/v1/analyses", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def list_analyses(
     study_id: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
@@ -441,7 +805,7 @@ async def list_analyses(
     return {"items": records, "total": total, "limit": limit, "offset": offset}
 
 
-@app.get("/api/v1/analyses/{analysis_id}", tags=["research"])
+@app.get("/api/v1/analyses/{analysis_id}", tags=["research"], dependencies=[Depends(require_authenticated)])
 async def get_analysis(analysis_id: str) -> dict[str, object]:
     record = get_store().get_analysis(analysis_id)
     if record is None:
@@ -455,7 +819,7 @@ async def get_analysis(analysis_id: str) -> dict[str, object]:
     return {"item": record}
 
 
-@app.post("/api/v1/analyze", tags=["research"])
+@app.post("/api/v1/analyze", tags=["research"], dependencies=[Depends(require_researcher)])
 async def analyze(
     file: UploadFile = File(...),  # noqa: B008
     study_id: str | None = Form(default=None),
