@@ -9,7 +9,6 @@ import sqlite3
 import threading
 import time
 import uuid
-from datetime import UTC, datetime
 from hmac import compare_digest
 from pathlib import Path
 from typing import Literal

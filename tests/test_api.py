@@ -622,8 +622,16 @@ def test_password_change_revokes_current_session() -> None:
 
 
 def test_admin_audit_endpoint_lists_account_activity() -> None:
+    client.post(
+        "/api/v1/users",
+        json={
+            "username": "audited-user",
+            "password": "Audited-User-Password-2026!",
+            "role": "viewer",
+        },
+    )
     response = client.get("/api/v1/audit-events")
 
     assert response.status_code == 200
     actions = [event["action"] for event in response.json()["items"]]
-    assert "administrator_bootstrapped" not in actions
+    assert "user_created" in actions

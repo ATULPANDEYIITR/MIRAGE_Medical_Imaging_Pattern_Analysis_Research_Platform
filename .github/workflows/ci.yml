@@ -81,13 +81,16 @@ jobs:
           curl --fail http://127.0.0.1:8000/readyz
           curl --fail http://127.0.0.1:8000/
           curl --fail http://127.0.0.1:8000/static/app.js
-          curl --fail http://127.0.0.1:8000/api/v1/capabilities
-          curl --fail http://127.0.0.1:8000/api/v1/dashboard/summary
+          printf '%s\n' 'CI-Only-Admin-Password-2026!' | docker compose exec -T mirage python scripts/manage_users.py create-admin --username ci-admin --password-stdin
+          curl --fail --silent -c /tmp/mirage-cookies.txt -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-Only-Admin-Password-2026!"}' > /tmp/mirage-login.json
+          CSRF_TOKEN=$(python -c 'import json; print(json.load(open("/tmp/mirage-login.json"))["csrf_token"])')
+          curl --fail --cookie /tmp/mirage-cookies.txt http://127.0.0.1:8000/api/v1/capabilities
+          curl --fail --cookie /tmp/mirage-cookies.txt http://127.0.0.1:8000/api/v1/dashboard/summary
           test "$(docker compose exec -T mirage id -u)" = "10001"
           docker compose exec -T mirage python scripts/manage_database.py backup --source /var/lib/mirage/mirage.sqlite3 --destination /tmp/mirage-ci-backup.sqlite3
           docker compose exec -T mirage test -s /tmp/mirage-ci-backup.sqlite3
           docker compose exec -T mirage sh -c 'test -w /var/lib/mirage && test -s /var/lib/mirage/mirage.sqlite3'
-          curl --fail --silent -X POST http://127.0.0.1:8000/api/v1/studies -H 'Content-Type: application/json' -d '{"name":"CI persistence check"}' > /tmp/mirage-ci-study.json
+          curl --fail --silent --cookie /tmp/mirage-cookies.txt -X POST http://127.0.0.1:8000/api/v1/studies -H "X-MIRAGE-CSRF: $CSRF_TOKEN" -H 'Content-Type: application/json' -d '{"name":"CI persistence check"}' > /tmp/mirage-ci-study.json
           STUDY_ID=$(python -c 'import json; print(json.load(open("/tmp/mirage-ci-study.json"))["item"]["id"])')
           docker compose restart mirage
           for attempt in $(seq 1 30); do
@@ -96,7 +99,7 @@ jobs:
             fi
             sleep 2
           done
-          curl --fail "http://127.0.0.1:8000/api/v1/studies/$STUDY_ID"
+          curl --fail --cookie /tmp/mirage-cookies.txt "http://127.0.0.1:8000/api/v1/studies/$STUDY_ID"
           if docker compose exec -T mirage sh -c 'touch /app/.write-test'; then
             echo "The application filesystem is writable."
             exit 1
