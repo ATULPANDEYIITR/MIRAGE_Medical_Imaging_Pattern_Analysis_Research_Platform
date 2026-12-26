@@ -454,7 +454,7 @@ def test_capabilities_disclose_derived_result_persistence() -> None:
 def test_csv_export_neutralizes_formula_like_study_names() -> None:
     study = client.post(
         "/api/v1/studies",
-        json={"name": "=HYPERLINK(""https://example.invalid"",""open"")"},
+        json={"name": '=HYPERLINK("https://example.invalid","open")'},
     ).json()["item"]
     response = client.post(
         "/api/v1/analyze",
