@@ -3,6 +3,7 @@ import json
 from io import BytesIO
 
 import numpy as np
+import pytest
 import starlette.formparsers
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -12,6 +13,7 @@ from starlette.requests import Request
 from mirage import api
 from mirage.api import RequestSecurityMiddleware, _RequestBodyTooLarge
 from mirage.config import Settings
+from mirage.storage import ResearchStore
 
 client = TestClient(api.app)
 
@@ -297,7 +299,8 @@ def test_analysis_dispatches_to_anyio_worker_thread(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert dispatched_functions == [api._analyze_payload]
+    assert dispatched_functions[0] is api._analyze_payload
+    assert len(dispatched_functions) == 2
 
 
 def test_capabilities_report_configured_analysis_concurrency() -> None:
@@ -306,3 +309,143 @@ def test_capabilities_report_configured_analysis_concurrency() -> None:
     assert response.status_code == 200
     assert response.json()["max_concurrent_analyses"] == 2
 
+
+
+@pytest.fixture(autouse=True)
+def isolated_research_store(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(api, "research_store", ResearchStore(tmp_path / "test-mirage.sqlite3"))
+
+
+def test_web_application_and_static_assets_are_served() -> None:
+    page = client.get("/")
+    script = client.get("/static/app.js")
+    stylesheet = client.get("/static/app.css")
+
+    assert page.status_code == 200
+    assert "MIRAGE" in page.text
+    assert page.headers["content-security-policy"].startswith("default-src 'self'")
+    assert script.status_code == 200
+    assert '"use strict"' in script.text
+    assert stylesheet.status_code == 200
+
+
+def test_readiness_checks_database() -> None:
+    response = client.get("/readyz")
+
+    assert response.status_code == 200
+    assert response.json()["database"] == "ok"
+
+
+def test_create_search_and_archive_study() -> None:
+    created = client.post(
+        "/api/v1/studies",
+        json={"name": "  Texture Study  ", "description": "  Synthetic cohort A  "},
+    )
+    assert created.status_code == 201
+    study = created.json()["item"]
+    assert study["name"] == "Texture Study"
+    assert study["description"] == "Synthetic cohort A"
+    assert study["status"] == "active"
+
+    listing = client.get("/api/v1/studies", params={"q": "Texture"})
+    assert listing.status_code == 200
+    assert listing.json()["total"] == 1
+    assert listing.json()["items"][0]["id"] == study["id"]
+
+    archived = client.patch(
+        f"/api/v1/studies/{study['id']}", json={"status": "archived"}
+    )
+    assert archived.status_code == 200
+    assert archived.json()["item"]["status"] == "archived"
+
+    active = client.get("/api/v1/studies", params={"status": "active"})
+    assert active.json()["total"] == 0
+
+
+def test_study_creation_rejects_blank_and_extra_fields() -> None:
+    blank = client.post("/api/v1/studies", json={"name": "   "})
+    extra = client.post(
+        "/api/v1/studies",
+        json={"name": "Valid", "patient_name": "not-allowed"},
+    )
+
+    assert blank.status_code == 422
+    assert extra.status_code == 422
+
+
+def test_analyze_persists_only_derived_result_in_selected_study() -> None:
+    study_response = client.post("/api/v1/studies", json={"name": "Synthetic Study"})
+    study_id = study_response.json()["item"]["id"]
+
+    response = client.post(
+        "/api/v1/analyze",
+        data={"study_id": study_id},
+        files={"file": ("private-name.png", _png_bytes(), "image/png")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["study_id"] == study_id
+    assert body["source_file_persisted"] is False
+    assert body["derived_result_persisted"] is True
+    assert "private-name.png" not in response.text
+
+    listing = client.get("/api/v1/analyses", params={"study_id": study_id})
+    assert listing.status_code == 200
+    assert listing.json()["total"] == 1
+    record = listing.json()["items"][0]
+    assert record["features"]["shape"] == [4, 4]
+    assert record["image_format"] == "PNG"
+    assert record["study_name"] == "Synthetic Study"
+
+    detail = client.get(f"/api/v1/analyses/{body['analysis_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["item"]["study_id"] == study_id
+
+
+def test_archived_study_rejects_new_analysis() -> None:
+    study = client.post("/api/v1/studies", json={"name": "Archive me"}).json()["item"]
+    client.patch(f"/api/v1/studies/{study['id']}", json={"status": "archived"})
+
+    response = client.post(
+        "/api/v1/analyze",
+        data={"study_id": study["id"]},
+        files={"file": ("scan.png", _png_bytes(), "image/png")},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "study_archived"
+
+
+def test_analysis_csv_export_contains_derived_fields_only() -> None:
+    response = client.post(
+        "/api/v1/analyze",
+        files={"file": ("patient-file.png", _png_bytes(), "image/png")},
+    )
+    assert response.status_code == 200
+
+    export = client.get("/api/v1/analyses/export.csv")
+    assert export.status_code == 200
+    assert "text/csv" in export.headers["content-type"]
+    assert "analysis_id" in export.text
+    assert "intensity_mean" in export.text
+    assert "patient-file.png" not in export.text
+
+
+def test_dashboard_summary_counts_workspace_records() -> None:
+    client.post("/api/v1/studies", json={"name": "Count me"})
+    client.post(
+        "/api/v1/analyze",
+        files={"file": ("scan.png", _png_bytes(), "image/png")},
+    )
+
+    response = client.get("/api/v1/dashboard/summary")
+    assert response.status_code == 200
+    assert response.json()["active_studies"] == 1
+    assert response.json()["total_analyses"] == 1
+
+
+def test_capabilities_disclose_derived_result_persistence() -> None:
+    response = client.get("/api/v1/capabilities")
+
+    assert response.status_code == 200
+    assert response.json()["derived_results_persisted"] is True
+    assert response.json()["source_files_persisted"] is False
