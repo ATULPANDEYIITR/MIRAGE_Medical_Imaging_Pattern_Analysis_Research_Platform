@@ -470,4 +470,3 @@ def test_csv_export_neutralizes_formula_like_study_names() -> None:
 
     assert export.status_code == 200
     assert "'=HYPERLINK" in export.text
-    assert "=HYPERLINK" not in export.text
