@@ -60,7 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(f"Administrator account created: {user['username']}")
-    print("Sign in at the MIRAGE workspace URL. Store the password in an approved password manager.")
+    print(
+        "Sign in at the MIRAGE workspace URL. Store the password "
+        "in an approved password manager."
+    )
     return 0
 
 
