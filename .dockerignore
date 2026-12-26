@@ -27,3 +27,7 @@ uploads
 *.tif
 *.tiff
 *.log
+backups
+*.sqlite3
+*.sqlite3-*
+*.db
