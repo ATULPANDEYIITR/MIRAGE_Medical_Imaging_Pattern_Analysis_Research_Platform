@@ -24,7 +24,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from mirage import __version__
 from mirage.config import load_settings
 from mirage.imaging import ImagingError, LoadedImage, analyze_array, load_image_bytes
-from mirage.storage import ResearchStore
+from mirage.storage import ResearchStore, UnsupportedDatabaseSchema
 
 settings = load_settings()
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
@@ -241,6 +241,22 @@ async def database_error_handler(_request, exc: sqlite3.Error) -> JSONResponse:
             "detail": {
                 "code": "database_unavailable",
                 "message": "The research database is temporarily unavailable.",
+            }
+        },
+    )
+
+
+@app.exception_handler(UnsupportedDatabaseSchema)
+async def unsupported_database_schema_handler(
+    _request, exc: UnsupportedDatabaseSchema
+) -> JSONResponse:
+    logger.error("research_database_schema_unsupported error_type=%s", type(exc).__name__)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": {
+                "code": "database_schema_unsupported",
+                "message": "The database schema is newer than this MIRAGE version supports.",
             }
         },
     )
