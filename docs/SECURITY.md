@@ -15,10 +15,16 @@
 - Docker build contexts exclude common local secrets, imaging files, local data directories, Git metadata, backups, and development artifacts.
 - Docker Compose binds to loopback and uses a non-root user, read-only root filesystem, a persistent database volume, dropped capabilities, and `no-new-privileges`.
 - The database backup/restore tool uses SQLite's online backup API and verifies the destination with `PRAGMA integrity_check`.
+- User passwords are hashed with Argon2id. Raw session and CSRF tokens are never stored in SQLite; SHA-256 token hashes are stored for session lookup and revocation.
+- The session cookie is HttpOnly and SameSite=Lax. State-changing authenticated requests require a CSRF cookie/header match plus a database hash check.
+- Login attempts are throttled by normalized username hash. The API uses a generic invalid-credentials response and a dummy Argon2 hash for unknown usernames.
+- Administrator/researcher/viewer roles are enforced in API dependencies; viewers cannot mutate research records and only administrators can manage users or read the authentication audit list.
+- The last active administrator cannot be demoted or disabled. Disabling a user revokes its sessions; password changes revoke all sessions for that account.
+- Account and authentication events are stored in SQLite. This is not a tamper-resistant or externally administered institutional audit service.
 
 ## Not implemented
 
-The service does not provide user identity, authentication, authorization, tenant isolation, identified-user audit trails, TLS termination, encryption-at-rest, retention policies, immutable logs, or clinical governance. The dashboard and APIs are available to any process that can reach the loopback listener. Keep the service local or put it behind an institution-approved identity-aware gateway and network boundary before shared access.
+The service provides local user identity and role-based authorization for a single workspace. It does not provide SSO/OIDC/SAML, MFA, tenant isolation, TLS termination, encryption-at-rest, retention policies, tamper-resistant centralized logs, or clinical governance. The dashboard and APIs are available to any process that can reach the loopback listener. Keep the service local or put it behind an institution-approved identity-aware gateway and network boundary before shared access.
 
 No clinical validation, diagnostic model, or device-quality certification is provided. Do not use this system for diagnosis, screening, triage, monitoring, or treatment decisions.
 
