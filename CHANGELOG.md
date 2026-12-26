@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add Argon2id local accounts, opaque server-side sessions, CSRF validation, login throttling, and admin/researcher/viewer role enforcement.
+- Add first-administrator bootstrap CLI, account management, last-admin protection, password-change session revocation, and account/authentication audit events.
+- Add a login screen and administrator user-management panel to the browser workspace.
+
 - Neutralize spreadsheet-formula prefixes in user-controlled CSV study-name fields.
 - Restrict SQLite database and generated backup file modes on POSIX hosts; document Windows ACL requirements.
 - Improve keyboard access to the image-file selector and exercise dashboard, database readiness, backup, and restart persistence in the container workflow.
