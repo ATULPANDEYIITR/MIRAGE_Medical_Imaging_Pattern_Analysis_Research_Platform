@@ -20,7 +20,7 @@
 - Login attempts are throttled by normalized username hash. The API uses a generic invalid-credentials response and a dummy Argon2 hash for unknown usernames.
 - Administrator/researcher/viewer roles are enforced in API dependencies; viewers cannot mutate research records and only administrators can manage users or read the authentication audit list.
 - The last active administrator cannot be demoted or disabled. Disabling a user revokes its sessions; password changes revoke all sessions for that account.
-- Account and authentication events are stored in SQLite. This is not a tamper-resistant or externally administered institutional audit service.
+- Account, authentication, study-creation/status, analysis-creation, and CSV-export events are stored in SQLite with the authenticated actor and request ID. Research event details omit source filenames and pixel content. This is not a tamper-resistant or externally administered institutional audit service.
 
 - A database schema newer than the running application is rejected with a safe readiness error; MIRAGE does not downgrade or recreate the database automatically.
 
