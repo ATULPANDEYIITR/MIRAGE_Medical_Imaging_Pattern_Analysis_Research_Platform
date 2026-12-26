@@ -28,7 +28,9 @@
 - [x] Add API, database, user, and deployment documentation and database integration tests.
 - [x] Add SQLite, responsive research dashboard, study lifecycle, analysis history, bounded CSV export, named-volume persistence, backup/restore utility, and deployment runbook.
 - [x] Add CSV formula neutralization and POSIX database/backup file permission hardening.
-- [ ] Complete a fresh local clone test and a green CI run for the newest backup/restore, CSV safety, file-permission, and container-persistence changes. Earlier expanded-workspace CI run 51912240456 passed 71 tests at 94.17% coverage on Python 3.11/3.12/3.13.
+- [x] Add local account authentication, Argon2id password hashes, server-side sessions, CSRF validation, login throttling, admin/researcher/viewer RBAC, first-admin bootstrap CLI, account management, last-admin protection, and authentication audit events.
+- [x] Add sign-in UI and admin user-management panel; adapt CI container workflow to bootstrap and authenticate before protected API checks.
+- [ ] Complete a fresh local clone test and a green CI run for the latest authentication/RBAC, backup/restore, CSV safety, file-permission, and container-persistence changes.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
 - [ ] Create the requested backup/release tags. The connected GitHub actions expose branch updates but not tag creation.
 
