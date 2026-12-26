@@ -68,3 +68,31 @@ def test_load_settings_rejects_non_persistent_database_paths(
 
     with pytest.raises(ValueError, match="MIRAGE_DATABASE_PATH"):
         load_settings()
+
+
+def test_load_settings_authentication_defaults_and_cookie_override(monkeypatch) -> None:
+    for key in (
+        "MIRAGE_SESSION_TTL_SECONDS",
+        "MIRAGE_LOGIN_MAX_ATTEMPTS",
+        "MIRAGE_LOGIN_WINDOW_SECONDS",
+        "MIRAGE_LOGIN_LOCK_SECONDS",
+        "MIRAGE_COOKIE_SECURE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    defaults = load_settings()
+    assert defaults.session_ttl_seconds == 28800
+    assert defaults.login_max_attempts == 5
+    assert defaults.cookie_secure is False
+
+    monkeypatch.setenv("MIRAGE_COOKIE_SECURE", "true")
+    monkeypatch.setenv("MIRAGE_SESSION_TTL_SECONDS", "3600")
+    configured = load_settings()
+    assert configured.cookie_secure is True
+    assert configured.session_ttl_seconds == 3600
+
+
+@pytest.mark.parametrize("value", ["maybe", "enabled", "2"])
+def test_load_settings_rejects_invalid_cookie_secure_value(monkeypatch, value: str) -> None:
+    monkeypatch.setenv("MIRAGE_COOKIE_SECURE", value)
+    with pytest.raises(ValueError, match="MIRAGE_COOKIE_SECURE"):
+        load_settings()

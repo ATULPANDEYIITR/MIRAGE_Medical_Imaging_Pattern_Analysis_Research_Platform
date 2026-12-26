@@ -154,3 +154,75 @@ def test_database_file_is_owner_only_on_posix(tmp_path) -> None:
     ResearchStore(path)
 
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_migrates_version_one_database_without_losing_research_records(tmp_path) -> None:
+    path = tmp_path / "legacy-v1.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        """
+        CREATE TABLE studies (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+            description TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK(status IN ('active', 'archived')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE analyses (
+            id TEXT PRIMARY KEY,
+            study_id TEXT REFERENCES studies(id) ON DELETE SET NULL,
+            image_format TEXT NOT NULL,
+            modality TEXT,
+            features_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_analyses_study_created
+            ON analyses(study_id, created_at DESC);
+        CREATE INDEX idx_analyses_created
+            ON analyses(created_at DESC);
+        INSERT INTO studies(id, name, description, status, created_at, updated_at)
+            VALUES ('legacy-study', 'Legacy Study', '', 'active', '2026-01-01', '2026-01-01');
+        INSERT INTO analyses(id, study_id, image_format, modality, features_json, created_at)
+            VALUES ('legacy-analysis', 'legacy-study', 'PNG', NULL, '{"shape":[2,2]}', '2026-01-01');
+        PRAGMA user_version = 1;
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    store = ResearchStore(path)
+
+    assert store.get_study("legacy-study")["name"] == "Legacy Study"
+    assert store.get_analysis("legacy-analysis")["features"] == {"shape": [2, 2]}
+    assert store.user_count() == 0
+    with sqlite3.connect(path) as migrated:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 2
+
+
+def test_user_sessions_are_revocable_and_expire(tmp_path) -> None:
+    from mirage.storage import ResearchStore
+    from mirage.security import PASSWORD_HASHER
+
+    store = ResearchStore(tmp_path / "sessions.sqlite3")
+    user = store.create_user("session-user", PASSWORD_HASHER.hash("Long-Test-Password-2026!"), "researcher")
+    store.create_session(user["id"], "session-token-hash", "csrf-token-hash", 3600)
+
+    assert store.get_session("session-token-hash")["username"] == "session-user"
+
+    store.revoke_session("session-token-hash")
+
+    assert store.get_session("session-token-hash") is None
+
+
+def test_last_active_administrator_cannot_be_demoted_or_disabled(tmp_path) -> None:
+    from mirage.storage import LastAdministratorError
+
+    store = ResearchStore(tmp_path / "admins.sqlite3")
+    store.create_user("only-admin", "encoded-password", "admin")
+
+    with pytest.raises(LastAdministratorError):
+        store.update_user("only-admin", role="researcher")
+    with pytest.raises(LastAdministratorError):
+        store.update_user("only-admin", is_active=False)

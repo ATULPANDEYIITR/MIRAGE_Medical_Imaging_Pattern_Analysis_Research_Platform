@@ -13,6 +13,7 @@ from starlette.requests import Request
 from mirage import api
 from mirage.api import RequestSecurityMiddleware, _RequestBodyTooLarge
 from mirage.config import Settings
+from mirage.security import PASSWORD_HASHER, new_token, token_hash
 from mirage.storage import ResearchStore
 
 client = TestClient(api.app)
@@ -311,9 +312,27 @@ def test_capabilities_report_configured_analysis_concurrency() -> None:
 
 
 
+_TEST_PASSWORD_HASH = PASSWORD_HASHER.hash("Test-only-Admin-Password-2026!")
+
+
 @pytest.fixture(autouse=True)
 def isolated_research_store(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(api, "research_store", ResearchStore(tmp_path / "test-mirage.sqlite3"))
+    client.cookies.clear()
+    client.headers.pop("X-MIRAGE-CSRF", None)
+    store = ResearchStore(tmp_path / "test-mirage.sqlite3")
+    monkeypatch.setattr(api, "research_store", store)
+    user = store.create_user("test-admin", _TEST_PASSWORD_HASH, "admin")
+    session_token = new_token()
+    csrf_token = new_token()
+    store.create_session(
+        user["id"],
+        token_hash(session_token),
+        token_hash(csrf_token),
+        3600,
+    )
+    client.cookies.set(api.SESSION_COOKIE_NAME, session_token)
+    client.cookies.set(api.CSRF_COOKIE_NAME, csrf_token)
+    client.headers["X-MIRAGE-CSRF"] = csrf_token
 
 
 def test_web_application_and_static_assets_are_served() -> None:
@@ -470,3 +489,141 @@ def test_csv_export_neutralizes_formula_like_study_names() -> None:
 
     assert export.status_code == 200
     assert "'=HYPERLINK" in export.text
+
+
+def test_protected_api_rejects_anonymous_requests() -> None:
+    client.cookies.clear()
+    client.headers.pop("X-MIRAGE-CSRF", None)
+
+    response = client.get("/api/v1/dashboard/summary")
+
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "authentication_required"
+
+
+def test_login_creates_httponly_session_and_csrf_cookie() -> None:
+    client.cookies.clear()
+    client.headers.pop("X-MIRAGE-CSRF", None)
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"username": "TEST-ADMIN", "password": "Test-only-Admin-Password-2026!"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "admin"
+    assert response.cookies.get(api.SESSION_COOKIE_NAME)
+    assert response.cookies.get(api.CSRF_COOKIE_NAME)
+    assert "httponly" in response.headers.get("set-cookie", "").casefold()
+    assert client.get("/api/v1/auth/me").json()["user"]["username"] == "test-admin"
+
+
+def test_login_rejects_invalid_credentials_and_throttles_retries(monkeypatch) -> None:
+    client.cookies.clear()
+    client.headers.pop("X-MIRAGE-CSRF", None)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        Settings(login_max_attempts=2, login_window_seconds=60, login_lock_seconds=60),
+    )
+
+    first = client.post(
+        "/api/v1/auth/login",
+        json={"username": "test-admin", "password": "incorrect-password"},
+    )
+    second = client.post(
+        "/api/v1/auth/login",
+        json={"username": "test-admin", "password": "incorrect-password"},
+    )
+    third = client.post(
+        "/api/v1/auth/login",
+        json={"username": "test-admin", "password": "Test-only-Admin-Password-2026!"},
+    )
+
+    assert first.status_code == 401
+    assert second.status_code == 429
+    assert third.status_code == 429
+
+
+def test_csrf_header_is_required_for_authenticated_mutations() -> None:
+    client.headers.pop("X-MIRAGE-CSRF", None)
+
+    response = client.post("/api/v1/studies", json={"name": "Missing CSRF"})
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "csrf_validation_failed"
+
+
+def test_viewer_can_read_but_cannot_change_research_data() -> None:
+    store = api.get_store()
+    viewer = store.create_user("viewer-user", _TEST_PASSWORD_HASH, "viewer")
+    client.cookies.clear()
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "viewer-user", "password": "Test-only-Admin-Password-2026!"},
+    )
+    assert login.status_code == 200
+    csrf = login.json()["csrf_token"]
+    client.headers["X-MIRAGE-CSRF"] = csrf
+
+    readable = client.get("/api/v1/dashboard/summary")
+    forbidden = client.post("/api/v1/studies", json={"name": "Viewer write attempt"})
+
+    assert readable.status_code == 200
+    assert forbidden.status_code == 403
+    assert forbidden.json()["detail"]["code"] == "permission_denied"
+    assert store.get_user(viewer["id"])["role"] == "viewer"
+
+
+def test_admin_can_create_users_and_cannot_remove_last_admin() -> None:
+    created = client.post(
+        "/api/v1/users",
+        json={
+            "username": "researcher-one",
+            "password": "Researcher-Account-Password-2026!",
+            "role": "researcher",
+        },
+    )
+    assert created.status_code == 201
+    user = created.json()["item"]
+    assert user["role"] == "researcher"
+
+    last_admin = client.patch(
+        f"/api/v1/users/{client.get('/api/v1/auth/me').json()['user']['id']}",
+        json={"role": "viewer"},
+    )
+    assert last_admin.status_code == 409
+    assert last_admin.json()["detail"]["code"] == "cannot_change_own_admin_access"
+
+    disabled = client.patch(
+        f"/api/v1/users/{user['id']}",
+        json={"is_active": False},
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["item"]["is_active"] is False
+
+
+def test_password_change_revokes_current_session() -> None:
+    response = client.post(
+        "/api/v1/auth/change-password",
+        json={
+            "current_password": "Test-only-Admin-Password-2026!",
+            "new_password": "Changed-Admin-Password-2026!",
+        },
+    )
+
+    assert response.status_code == 200
+    assert client.get("/api/v1/auth/me").status_code == 401
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "test-admin", "password": "Changed-Admin-Password-2026!"},
+    )
+    assert login.status_code == 200
+
+
+def test_admin_audit_endpoint_lists_account_activity() -> None:
+    response = client.get("/api/v1/audit-events")
+
+    assert response.status_code == 200
+    actions = [event["action"] for event in response.json()["items"]]
+    assert "administrator_bootstrapped" not in actions
