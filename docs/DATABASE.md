@@ -20,7 +20,7 @@ Indexes support study-based and chronological analysis listing. Foreign keys are
 - Patient-identifying DICOM metadata is not returned or stored.
 - Derived numerical features and technical fields are stored so researchers can revisit results and export CSV.
 - Study names and descriptions are user-entered metadata. Use research codes and do not enter patient names, medical record numbers, dates of birth, or other direct identifiers.
-- Database and backup files may still be sensitive research records. Restrict filesystem access and protect off-host backups.
+- Database and backup files may still be sensitive research records. On POSIX hosts, the database and backup files are set to owner-only mode (0600); a newly created database directory is requested as 0700. Existing directory permissions are not changed. On Windows, inherited NTFS ACLs apply and must be reviewed separately. Restrict filesystem access and protect off-host backups.
 
 ## Transactions and integrity
 
