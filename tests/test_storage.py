@@ -92,6 +92,7 @@ def test_rejects_database_schema_newer_than_application(tmp_path) -> None:
 
 
 def test_database_backup_and_restore_cli_round_trip(tmp_path) -> None:
+    import os
     import subprocess
     import sys
 
@@ -118,6 +119,10 @@ def test_database_backup_and_restore_cli_round_trip(tmp_path) -> None:
     )
     assert backup.returncode == 0, backup.stderr
     assert ResearchStore(backup_path).list_studies()[1] == 1
+    if os.name != "nt":
+        import stat
+
+        assert stat.S_IMODE(backup_path.stat().st_mode) == 0o600
 
     restored = subprocess.run(
         [
