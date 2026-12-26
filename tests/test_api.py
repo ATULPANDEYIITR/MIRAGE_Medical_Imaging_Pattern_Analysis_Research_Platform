@@ -711,3 +711,14 @@ def test_research_mutations_are_attributed_in_audit_events() -> None:
     assert analysis_event["details"]["study_id"] == study_id
     assert "filename" not in analysis_event["details"]
     assert "not-stored-source.png" not in response.text
+
+
+def test_setup_status_requires_an_active_administrator(tmp_path, monkeypatch) -> None:
+    store = ResearchStore(tmp_path / "setup-state.sqlite3")
+    store.create_user("researcher-only", _TEST_PASSWORD_HASH, "researcher")
+    monkeypatch.setattr(api, "research_store", store)
+
+    response = client.get("/api/v1/auth/setup-status")
+
+    assert response.status_code == 200
+    assert response.json()["initialized"] is False
