@@ -246,6 +246,7 @@ function createStudyCard(study) {
   const archiveButton = document.createElement("button");
   archiveButton.type = "button";
   archiveButton.className = "study-archive";
+  archiveButton.hidden = state.currentUser?.role === "viewer";
   archiveButton.textContent = study.status === "archived" ? "Reopen" : "Archive";
   archiveButton.setAttribute(
     "aria-label",
