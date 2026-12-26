@@ -217,3 +217,90 @@ def test_streamed_upload_rejection_closes_parser_temporary_file(monkeypatch) -> 
     assert _response_body(messages)["detail"]["code"] == "request_too_large"
     assert len(created_files) == 1
     assert created_files[0].closed
+
+def _run_analysis_middleware(headers: list[tuple[bytes, bytes]]) -> tuple[list[dict[str, object]], bool]:
+    messages: list[dict[str, object]] = []
+    downstream_called = False
+
+    async def downstream(scope, receive, send):
+        nonlocal downstream_called
+        downstream_called = True
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    middleware = RequestSecurityMiddleware(downstream, max_upload_bytes=10)
+    asyncio.run(middleware(_scope(headers), receive, send))
+    return messages, downstream_called
+
+
+def test_http_responses_include_generated_request_id() -> None:
+    response = client.get("/healthz")
+
+    request_id = response.headers["x-request-id"]
+    assert len(request_id) == 32
+    assert all(character in "0123456789abcdef" for character in request_id)
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_rejects_malformed_content_length_before_form_parsing() -> None:
+    messages, downstream_called = _run_analysis_middleware(
+        [(b"content-length", b"not-a-number")]
+    )
+
+    assert downstream_called is False
+    assert _response_status(messages) == 400
+    assert _response_body(messages)["detail"]["code"] == "invalid_content_length"
+
+
+def test_rejects_duplicate_content_length_before_form_parsing() -> None:
+    messages, downstream_called = _run_analysis_middleware(
+        [(b"content-length", b"12"), (b"content-length", b"12")]
+    )
+
+    assert downstream_called is False
+    assert _response_status(messages) == 400
+    assert _response_body(messages)["detail"]["code"] == "invalid_content_length"
+
+
+def test_rejects_non_ascii_content_length_before_form_parsing() -> None:
+    messages, downstream_called = _run_analysis_middleware(
+        [(b"content-length", b"\\xff")]
+    )
+
+    assert downstream_called is False
+    assert _response_status(messages) == 400
+    assert _response_body(messages)["detail"]["code"] == "invalid_content_length"
+
+
+def test_analysis_dispatches_to_anyio_worker_thread(monkeypatch) -> None:
+    dispatched_functions = []
+    original_run_sync = api.anyio.to_thread.run_sync
+
+    async def recording_run_sync(function, *args, **kwargs):
+        dispatched_functions.append(function)
+        return await original_run_sync(function, *args, **kwargs)
+
+    monkeypatch.setattr(api.anyio.to_thread, "run_sync", recording_run_sync)
+    response = client.post(
+        "/api/v1/analyze",
+        files={"file": ("synthetic.png", _png_bytes(), "image/png")},
+    )
+
+    assert response.status_code == 200
+    assert dispatched_functions == [api._analyze_payload]
+
+
+def test_capabilities_report_configured_analysis_concurrency() -> None:
+    response = client.get("/api/v1/capabilities")
+
+    assert response.status_code == 200
+    assert response.json()["max_concurrent_analyses"] == 2
+
