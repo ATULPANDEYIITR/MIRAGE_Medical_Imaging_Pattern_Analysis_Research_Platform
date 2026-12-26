@@ -226,3 +226,34 @@ def test_last_active_administrator_cannot_be_demoted_or_disabled(tmp_path) -> No
         store.update_user("only-admin", role="researcher")
     with pytest.raises(LastAdministratorError):
         store.update_user("only-admin", is_active=False)
+
+
+
+def test_first_admin_bootstrap_is_atomic_and_only_allowed_once(tmp_path) -> None:
+    store = ResearchStore(tmp_path / "first-admin.sqlite3")
+
+    first = store.create_first_admin(
+        "workspace-admin",
+        "argon2id-placeholder-from-password-hasher",
+    )
+
+    assert first["role"] == "admin"
+    assert store.active_admin_count() == 1
+    with pytest.raises(ValueError, match="active administrator already exists"):
+        store.create_first_admin(
+            "second-admin",
+            "another-argon2id-placeholder",
+        )
+
+
+def test_sessions_for_disabled_users_are_not_resolvable(tmp_path) -> None:
+    store = ResearchStore(tmp_path / "disabled-user.sqlite3")
+    user = store.create_user("disabled-user", "password-hash", "researcher")
+    store.create_session(user["id"], "disabled-session", "disabled-csrf", 3600)
+
+    assert store.get_session("disabled-session") is not None
+
+    store.update_user(user["id"], is_active=False)
+    store.revoke_user_sessions(user["id"])
+
+    assert store.get_session("disabled-session") is None
