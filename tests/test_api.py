@@ -449,3 +449,25 @@ def test_capabilities_disclose_derived_result_persistence() -> None:
     assert response.status_code == 200
     assert response.json()["derived_results_persisted"] is True
     assert response.json()["source_files_persisted"] is False
+
+
+def test_csv_export_neutralizes_formula_like_study_names() -> None:
+    study = client.post(
+        "/api/v1/studies",
+        json={"name": "=HYPERLINK(""https://example.invalid"",""open"")"},
+    ).json()["item"]
+    response = client.post(
+        "/api/v1/analyze",
+        data={"study_id": study["id"]},
+        files={"file": ("scan.png", _png_bytes(), "image/png")},
+    )
+    assert response.status_code == 200
+
+    export = client.get(
+        "/api/v1/analyses/export.csv",
+        params={"study_id": study["id"]},
+    )
+
+    assert export.status_code == 200
+    assert "'=HYPERLINK" in export.text
+    assert "=HYPERLINK" not in export.text
