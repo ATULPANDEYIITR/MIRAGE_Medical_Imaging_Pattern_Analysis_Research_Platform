@@ -6,6 +6,7 @@ import csv
 import io
 import logging
 import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -30,6 +31,7 @@ MULTIPART_OVERHEAD_BYTES = 64 * 1024
 analysis_limiter = anyio.CapacityLimiter(settings.max_concurrent_analyses)
 logger = logging.getLogger("mirage.http")
 research_store: ResearchStore | None = None
+_store_lock = threading.Lock()
 STATIC_DIR = Path(__file__).parent / "static"
 
 
@@ -37,7 +39,9 @@ def get_store() -> ResearchStore:
     """Create the persistent store lazily so importing the API has no disk side effect."""
     global research_store
     if research_store is None:
-        research_store = ResearchStore(settings.database_path)
+        with _store_lock:
+            if research_store is None:
+                research_store = ResearchStore(settings.database_path)
     return research_store
 
 
@@ -433,16 +437,19 @@ async def get_analysis(analysis_id: str) -> dict[str, object]:
     if record is None:
         raise HTTPException(
             status_code=404,
-            detail={"code": "analysis_not_found", "message": "The requested analysis does not exist."},
+            detail={
+                "code": "analysis_not_found",
+                "message": "The requested analysis does not exist.",
+            },
         )
     return {"item": record}
 
 
 @app.post("/api/v1/analyze", tags=["research"])
 async def analyze(
-    file: UploadFile = File(...),
+    file: UploadFile = File(...),  # noqa: B008
     study_id: str | None = Form(default=None),
-) -> dict[str, object]:  # noqa: B008
+) -> dict[str, object]:
     async with analysis_limiter:
         try:
             if study_id is not None:
@@ -450,12 +457,18 @@ async def analyze(
                 if study is None:
                     raise HTTPException(
                         status_code=404,
-                        detail={"code": "study_not_found", "message": "The selected study does not exist."},
+                        detail={
+                            "code": "study_not_found",
+                            "message": "The selected study does not exist.",
+                        },
                     )
                 if study["status"] != "active":
                     raise HTTPException(
                         status_code=409,
-                        detail={"code": "study_archived", "message": "Archived studies cannot receive new analyses."},
+                        detail={
+                            "code": "study_archived",
+                            "message": "Archived studies cannot receive new analyses.",
+                        },
                     )
             payload = await file.read(settings.max_upload_bytes + 1)
             if len(payload) > settings.max_upload_bytes:
