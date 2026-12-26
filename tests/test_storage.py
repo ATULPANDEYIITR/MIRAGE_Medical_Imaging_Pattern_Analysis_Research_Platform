@@ -137,3 +137,15 @@ def test_database_backup_and_restore_cli_round_trip(tmp_path) -> None:
     assert restored.returncode == 0, restored.stderr
     assert ResearchStore(restored_path).list_studies()[1] == 1
 
+
+
+def test_database_file_is_owner_only_on_posix(tmp_path) -> None:
+    import os
+    import stat
+
+    if os.name == "nt":
+        pytest.skip("POSIX mode bits are not Windows ACLs.")
+    path = tmp_path / "private" / "mirage.sqlite3"
+    ResearchStore(path)
+
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
