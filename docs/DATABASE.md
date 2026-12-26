@@ -32,7 +32,7 @@ Indexes support study-based and chronological analysis listing. Foreign keys are
 - Every operation uses a short-lived SQLite connection with foreign keys and a 5-second busy timeout.
 - SQLite write-ahead logging (WAL) is enabled.
 - Study creation and analysis insertion use parameterized SQL.
-- API database failures return a consistent `503 database_unavailable` response.
+- API database failures return a consistent `503 database_unavailable` response. A database version newer than the application returns `503 database_schema_unsupported`; the application does not attempt an automatic downgrade.
 - The database readiness endpoint runs a trivial query. It does not verify backup freshness or external storage health.
 
 ## Backup and restore
