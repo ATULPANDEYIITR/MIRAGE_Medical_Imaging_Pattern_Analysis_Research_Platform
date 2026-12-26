@@ -18,10 +18,33 @@
     <div class="topbar-meta">
       <span class="status-dot" aria-hidden="true"></span>
       <span id="service-status">Connecting to research service…</span>
+      <span id="user-identity" class="user-identity hidden"></span>
+      <button id="logout-button" class="secondary-button topbar-logout hidden" type="button">Sign out</button>
     </div>
   </header>
 
-  <main class="shell">
+  <main id="login-screen" class="login-shell hidden">
+    <section class="login-card">
+      <p class="eyebrow">SECURE RESEARCH ACCESS</p>
+      <h1>Sign in to <span>MIRAGE.</span></h1>
+      <p class="login-copy">Use your MIRAGE account to access research studies and image-analysis results.</p>
+      <form id="login-form" class="login-form">
+        <label for="login-username">Username</label>
+        <input id="login-username" name="username" autocomplete="username" minlength="3" maxlength="32" required>
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" minlength="1" maxlength="128" required>
+        <button class="primary-button full-width" type="submit">Sign in</button>
+      </form>
+      <p id="login-message" class="login-message" role="status" aria-live="polite"></p>
+      <div id="setup-hint" class="setup-hint hidden">
+        <strong>No administrator account is configured.</strong>
+        <span>On the server, run <code>python scripts/manage_users.py create-admin --username admin</code> to create the first administrator. Do not expose the setup command to a public endpoint.</span>
+      </div>
+      <p class="login-scope">Research use only. MIRAGE is not a clinical diagnostic system.</p>
+    </section>
+  </main>
+
+  <main id="workspace" class="shell hidden">
     <section class="hero">
       <div>
         <p class="eyebrow">RESEARCH WORKSPACE / NON-DIAGNOSTIC</p>
@@ -97,6 +120,39 @@
           </div>
         </section>
 
+
+        <section id="admin-panel" class="panel admin-panel hidden">
+          <div class="panel-heading">
+            <div><p class="eyebrow">ACCESS CONTROL</p><h2>User management</h2></div>
+            <span class="pill">ADMIN ONLY</span>
+          </div>
+          <form id="user-form" class="user-form">
+            <div>
+              <label for="new-username">Username</label>
+              <input id="new-username" minlength="3" maxlength="32" required placeholder="researcher.name" autocomplete="off">
+            </div>
+            <div>
+              <label for="new-user-password">Initial password</label>
+              <input id="new-user-password" type="password" minlength="12" maxlength="128" required autocomplete="new-password" placeholder="At least 12 characters">
+            </div>
+            <div>
+              <label for="new-user-role">Role</label>
+              <select id="new-user-role">
+                <option value="researcher">Researcher</option>
+                <option value="viewer">Viewer</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </div>
+            <button class="primary-button" type="submit">Create account</button>
+          </form>
+          <p id="user-message" class="message" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>USERNAME</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th></tr></thead>
+              <tbody id="user-rows"><tr><td colspan="4" class="empty-state">Loading user accounts…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
         <section class="panel history-panel">
           <div class="panel-heading">
             <div><p class="eyebrow">RESEARCH RECORDS</p><h2>Saved analyses</h2></div>

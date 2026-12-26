@@ -7,12 +7,30 @@ const state = {
   offset: 0,
   limit: 20,
   total: 0,
+  currentUser: null,
 };
 
 const byId = (id) => document.getElementById(id);
 
+function readCookie(name) {
+  const prefix = name + "=";
+  const match = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+  return match ? decodeURIComponent(match.slice(prefix.length)) : "";
+}
+
 async function api(path, options = {}) {
-  const response = await fetch(path, { cache: "no-store", ...options });
+  const method = (options.method || "GET").toUpperCase();
+  const headers = new Headers(options.headers || {});
+  const csrf = readCookie("mirage_csrf");
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && csrf) {
+    headers.set("X-MIRAGE-CSRF", csrf);
+  }
+  const response = await fetch(path, {
+    cache: "no-store",
+    ...options,
+    method,
+    headers,
+  });
   const contentType = response.headers.get("content-type") || "";
   const body = contentType.includes("application/json") ? await response.json() : null;
   if (!response.ok) {
@@ -21,6 +39,122 @@ async function api(path, options = {}) {
     throw new Error(message || "The request could not be completed.");
   }
   return body;
+}
+
+function showLogin(message = "") {
+  state.currentUser = null;
+  byId("workspace").classList.add("hidden");
+  byId("login-screen").classList.remove("hidden");
+  byId("user-identity").classList.add("hidden");
+  byId("logout-button").classList.add("hidden");
+  byId("login-message").textContent = message;
+}
+
+function applyRoleUI() {
+  const user = state.currentUser;
+  if (!user) return;
+  byId("user-identity").textContent = user.username + " · " + user.role;
+  byId("user-identity").classList.remove("hidden");
+  byId("logout-button").classList.remove("hidden");
+  byId("admin-panel").classList.toggle("hidden", user.role !== "admin");
+  byId("study-form").classList.toggle("hidden", user.role === "viewer");
+  byId("analysis-panel").classList.toggle("hidden", user.role === "viewer");
+  document.querySelectorAll(".study-archive").forEach((button) => {
+    button.classList.toggle("hidden", user.role === "viewer");
+  });
+}
+
+function showWorkspace(user) {
+  state.currentUser = user;
+  byId("login-screen").classList.add("hidden");
+  byId("workspace").classList.remove("hidden");
+  applyRoleUI();
+}
+
+async function loadUsers() {
+  if (!state.currentUser || state.currentUser.role !== "admin") return;
+  const result = await api("/api/v1/users?limit=100");
+  const body = byId("user-rows");
+  body.replaceChildren();
+  result.items.forEach((user) => {
+    const row = document.createElement("tr");
+    const username = document.createElement("td");
+    username.textContent = user.username;
+    const roleCell = document.createElement("td");
+    const role = document.createElement("select");
+    ["admin", "researcher", "viewer"].forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      role.append(option);
+    });
+    role.value = user.role;
+    const isSelf = user.id === state.currentUser.id;
+    role.disabled = isSelf;
+    roleCell.append(role);
+    const statusCell = document.createElement("td");
+    statusCell.textContent = user.is_active ? "Active" : "Disabled";
+    const actionCell = document.createElement("td");
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "row-link";
+    action.textContent = isSelf ? "Current account" : (user.is_active ? "Disable" : "Enable");
+    action.disabled = isSelf;
+    action.addEventListener("click", async () => {
+      action.disabled = true;
+      try {
+        await api("/api/v1/users/" + encodeURIComponent(user.id), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            role: role.value,
+            is_active: !user.is_active,
+          }),
+        });
+        byId("user-message").textContent = "Account access updated.";
+        await loadUsers();
+      } catch (error) {
+        byId("user-message").textContent = error.message;
+      } finally {
+        action.disabled = false;
+      }
+    });
+    if (!isSelf) {
+      const saveRole = document.createElement("button");
+      saveRole.type = "button";
+      saveRole.className = "row-link";
+      saveRole.textContent = "Save role";
+      saveRole.addEventListener("click", async () => {
+        saveRole.disabled = true;
+        try {
+          await api("/api/v1/users/" + encodeURIComponent(user.id), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ role: role.value }),
+          });
+          byId("user-message").textContent = "Account role updated.";
+          await loadUsers();
+        } catch (error) {
+          byId("user-message").textContent = error.message;
+        } finally {
+          saveRole.disabled = false;
+        }
+      });
+      actionCell.append(saveRole, document.createTextNode(" · "));
+    }
+    actionCell.append(action);
+    row.append(username, roleCell, statusCell, actionCell);
+    body.append(row);
+  });
+  if (result.items.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.className = "empty-state";
+    cell.textContent = "No user accounts.";
+    row.append(cell);
+    body.append(row);
+  }
 }
 
 function formatDate(value) {
@@ -243,6 +377,7 @@ function renderFeatures(features) {
 async function refreshWorkspace() {
   await Promise.all([loadSummary(), loadStudies()]);
   await loadAnalyses();
+  await loadUsers();
 }
 
 async function checkService() {
@@ -337,11 +472,80 @@ byId("next-page").addEventListener("click", () => {
   loadAnalyses().catch((error) => showMessage(error.message, "error"));
 });
 
+byId("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const result = await api("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: byId("login-username").value,
+        password: byId("login-password").value,
+      }),
+    });
+    byId("login-form").reset();
+    showWorkspace(result.user);
+    await refreshWorkspace();
+  } catch (error) {
+    byId("login-message").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+byId("logout-button").addEventListener("click", async () => {
+  try {
+    await api("/api/v1/auth/logout", { method: "POST" });
+  } catch {
+    // Expired sessions are cleared locally below.
+  }
+  clientClearAuthentication();
+  showLogin("You have signed out.");
+});
+
+function clientClearAuthentication() {
+  document.cookie = "mirage_csrf=; Max-Age=0; path=/; SameSite=Lax";
+}
+
+byId("user-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    await api("/api/v1/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: byId("new-username").value,
+        password: byId("new-user-password").value,
+        role: byId("new-user-role").value,
+      }),
+    });
+    byId("user-form").reset();
+    byId("user-message").textContent = "Account created. Share the initial password securely.";
+    await loadUsers();
+  } catch (error) {
+    byId("user-message").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 (async function initialize() {
   try {
     await checkService();
-    await refreshWorkspace();
+    const setup = await api("/api/v1/auth/setup-status");
+    byId("setup-hint").classList.toggle("hidden", setup.initialized);
+    try {
+      const session = await api("/api/v1/auth/me");
+      showWorkspace(session.user);
+      await refreshWorkspace();
+    } catch (error) {
+      showLogin(setup.initialized ? "" : "Create the first administrator before signing in.");
+    }
   } catch {
-    // The visible status and message already explain the connection failure.
+    showLogin("The research service is not ready. Check the service and try again.");
   }
 })();
