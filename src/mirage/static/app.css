@@ -61,12 +61,16 @@ textarea { resize: vertical; min-height: 68px; }
 .full-width { width: 100%; margin-top: 5px; }
 .study-filter { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .study-list { display: grid; gap: 8px; margin-top: 12px; max-height: 420px; overflow: auto; }
-.study-card { display: flex; gap: 6px; min-width: 0; }\n.study-item { flex: 1; min-width: 0; border: 1px solid #273b56; border-radius: 10px; padding: 11px; background: rgba(9,19,33,.52); cursor: pointer; text-align: left; color: var(--text); }
+.study-card { display: flex; gap: 6px; min-width: 0; }
+.study-item { flex: 1; min-width: 0; border: 1px solid #273b56; border-radius: 10px; padding: 11px; background: rgba(9,19,33,.52); cursor: pointer; text-align: left; color: var(--text); }
 .study-item:hover, .study-item.selected { border-color: #5a9edc; background: rgba(43,92,137,.2); }
 .study-item strong { display: block; font-size: 12px; margin-bottom: 5px; }
 .study-item span { color: var(--muted); font-size: 10px; line-height: 1.4; display: block; }
 .study-item .study-status { display: inline-block; color: var(--success); font-size: 9px; margin-top: 7px; text-transform: uppercase; letter-spacing: .1em; }
-.study-item .study-status.archived { color: var(--warning); }\n.study-archive { align-self: stretch; border: 1px solid #344862; border-radius: 9px; padding: 0 8px; background: #101d30; color: #91bce5; font-size: 9px; cursor: pointer; }\n.study-archive:hover { border-color: #71b7ff; }\n.study-archive:disabled { opacity: .5; cursor: wait; }
+.study-item .study-status.archived { color: var(--warning); }
+.study-archive { align-self: stretch; border: 1px solid #344862; border-radius: 9px; padding: 0 8px; background: #101d30; color: #91bce5; font-size: 9px; cursor: pointer; }
+.study-archive:hover { border-color: #71b7ff; }
+.study-archive:disabled { opacity: .5; cursor: wait; }
 .privacy-hint { margin: 18px 0 0; padding-top: 13px; border-top: 1px solid var(--line); color: #7d8da5; font-size: 10px; line-height: 1.55; }
 .main-column { display: grid; gap: 18px; min-width: 0; }
 .pill { border: 1px solid #34506f; border-radius: 999px; color: #a8cced; padding: 6px 10px; font-size: 9px; white-space: nowrap; }
