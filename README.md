@@ -73,13 +73,28 @@ Inspect enabled formats and configured limits:
 curl http://127.0.0.1:8000/api/v1/capabilities
 ```
 
+Sign in first. Replace the example password with your administrator or researcher account password:
+
+```bash
+curl --fail-with-body -c mirage-cookies.txt -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"username":"mirage-admin","password":"YOUR_PASSWORD"}' \
+  http://127.0.0.1:8000/api/v1/auth/login \
+  -o mirage-login.json
+
+CSRF_TOKEN=$(python -c 'import json; print(json.load(open("mirage-login.json"))["csrf_token"])')
+```
+
 Analyze one image:
 
 ```bash
-curl --fail-with-body -X POST \
+curl --fail-with-body -b mirage-cookies.txt -X POST \
+  -H "X-MIRAGE-CSRF: $CSRF_TOKEN" \
   -F "file=@sample.png" \
   http://127.0.0.1:8000/api/v1/analyze
 ```
+
+The browser handles the session cookie and CSRF header automatically. Keep the cookie file and login response private, then delete them when finished.
 
 The response contains an analysis identifier, optional study identifier, file format, optional constrained modality code, feature values, and a research-use notice. The derived result is persisted to SQLite; the original filename and source pixels are not. The `X-Request-ID` response header can be matched to the server's request log entry.
 
