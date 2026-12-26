@@ -656,3 +656,7 @@ def test_readiness_returns_503_for_a_newer_database_schema(
 
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "database_schema_unsupported"
+
+    setup_status = client.get("/api/v1/auth/setup-status")
+    assert setup_status.status_code == 503
+    assert setup_status.json()["detail"]["code"] == "database_schema_unsupported"
