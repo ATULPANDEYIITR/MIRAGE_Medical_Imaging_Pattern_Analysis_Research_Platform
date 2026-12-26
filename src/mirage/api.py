@@ -269,7 +269,7 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
 
     @model_validator(mode="after")
-    def require_an_update(self) -> "UserUpdate":
+    def require_an_update(self) -> UserUpdate:
         if self.role is None and self.is_active is None:
             raise ValueError("At least one user property must be supplied.")
         return self
@@ -304,7 +304,11 @@ def _current_session(request: Request) -> dict[str, object]:
         raise _http_error(401, "authentication_required", "Sign in to access this resource.")
     session = get_store().get_session(token_hash(raw_token))
     if session is None:
-        raise _http_error(401, "session_invalid", "Your session is invalid or expired. Sign in again.")
+        raise _http_error(
+            401,
+            "session_invalid",
+            "Your session is invalid or expired. Sign in again.",
+        )
     return session
 
 
@@ -312,7 +316,11 @@ def _require_roles(*roles: str):
     def dependency(request: Request) -> dict[str, object]:
         session = _current_session(request)
         if session["role"] not in roles:
-            raise _http_error(403, "permission_denied", "Your account does not have permission for this action.")
+            raise _http_error(
+                403,
+                "permission_denied",
+                "Your account does not have permission for this action.",
+            )
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME, "")
             csrf_header = request.headers.get("x-mirage-csrf", "")
@@ -323,7 +331,11 @@ def _require_roles(*roles: str):
                 or not compare_digest(csrf_cookie, csrf_header)
                 or not compare_digest(token_hash(csrf_header), expected_hash)
             ):
-                raise _http_error(403, "csrf_validation_failed", "The security token is missing or invalid.")
+                raise _http_error(
+                    403,
+                    "csrf_validation_failed",
+                    "The security token is missing or invalid.",
+                )
         return session
 
     return dependency
@@ -665,7 +677,11 @@ async def capabilities() -> dict[str, object]:
     }
 
 
-@app.get("/api/v1/dashboard/summary", tags=["research"], dependencies=[Depends(require_authenticated)])
+@app.get(
+    "/api/v1/dashboard/summary",
+    tags=["research"],
+    dependencies=[Depends(require_authenticated)],
+)
 async def dashboard_summary() -> dict[str, object]:
     return get_store().dashboard_summary()
 
@@ -683,13 +699,22 @@ async def list_studies(
     return {"items": records, "total": total, "limit": limit, "offset": offset}
 
 
-@app.post("/api/v1/studies", status_code=201, tags=["research"], dependencies=[Depends(require_researcher)])
+@app.post(
+    "/api/v1/studies",
+    status_code=201,
+    tags=["research"],
+    dependencies=[Depends(require_researcher)],
+)
 async def create_study(payload: StudyCreate) -> dict[str, object]:
     study = get_store().create_study(payload.name, payload.description)
     return {"item": study}
 
 
-@app.get("/api/v1/studies/{study_id}", tags=["research"], dependencies=[Depends(require_authenticated)])
+@app.get(
+    "/api/v1/studies/{study_id}",
+    tags=["research"],
+    dependencies=[Depends(require_authenticated)],
+)
 async def get_study(study_id: str) -> dict[str, object]:
     study = get_store().get_study(study_id)
     if study is None:
@@ -700,7 +725,11 @@ async def get_study(study_id: str) -> dict[str, object]:
     return {"item": study}
 
 
-@app.patch("/api/v1/studies/{study_id}", tags=["research"], dependencies=[Depends(require_researcher)])
+@app.patch(
+    "/api/v1/studies/{study_id}",
+    tags=["research"],
+    dependencies=[Depends(require_researcher)],
+)
 async def update_study(study_id: str, payload: StudyStatusUpdate) -> dict[str, object]:
     study = get_store().set_study_status(study_id, payload.status)
     if study is None:
@@ -727,7 +756,11 @@ def _safe_csv_text(value: object) -> str:
     return text
 
 
-@app.get("/api/v1/analyses/export.csv", tags=["research"], dependencies=[Depends(require_authenticated)])
+@app.get(
+    "/api/v1/analyses/export.csv",
+    tags=["research"],
+    dependencies=[Depends(require_authenticated)],
+)
 async def export_analyses(
     study_id: str | None = None,
     limit: int = Query(default=10000, ge=1, le=10000),
@@ -804,7 +837,11 @@ async def list_analyses(
     return {"items": records, "total": total, "limit": limit, "offset": offset}
 
 
-@app.get("/api/v1/analyses/{analysis_id}", tags=["research"], dependencies=[Depends(require_authenticated)])
+@app.get(
+    "/api/v1/analyses/{analysis_id}",
+    tags=["research"],
+    dependencies=[Depends(require_authenticated)],
+)
 async def get_analysis(analysis_id: str) -> dict[str, object]:
     record = get_store().get_analysis(analysis_id)
     if record is None:
