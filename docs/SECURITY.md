@@ -25,7 +25,7 @@ No clinical validation, diagnostic model, or device-quality certification is pro
 ## Data handling and backups
 
 - Source images are processed transiently; derived results and study metadata remain in the SQLite database until the database is deleted.
-- The database and exported CSV files may contain sensitive research information. Restrict filesystem permissions and protect off-host backups.
+- The database and exported CSV files may contain sensitive research information. On POSIX systems, MIRAGE sets the SQLite database and created backup files to owner-only mode (0600) and requests mode 0700 for newly created database directories. Existing directory permissions are not changed. On Windows, inherited NTFS ACLs apply and must be reviewed separately. Protect off-host backups.
 - SQLite backup must use the provided tool or the SQLite backup API. Do not copy the live database file using ordinary file-copy tools while WAL may be active.
 - Backup files are not encrypted by MIRAGE. Protect them using the storage and key-management controls approved for the environment.
 - Study descriptions are free text. User warnings are provided, but the software cannot reliably detect every identifying string. Use coded research metadata only.
