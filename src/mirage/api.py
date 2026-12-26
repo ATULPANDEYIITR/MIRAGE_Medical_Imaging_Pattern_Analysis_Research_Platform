@@ -351,7 +351,17 @@ async def update_study(study_id: str, payload: StudyStatusUpdate) -> dict[str, o
 def _csv_value(value: object) -> object:
     if isinstance(value, list):
         return "x".join(str(item) for item in value)
-    return "" if value is None else value
+    if value is None:
+        return ""
+    return value
+
+
+def _safe_csv_text(value: object) -> str:
+    """Neutralize spreadsheet formula prefixes in user-controlled text cells."""
+    text = "" if value is None else str(value)
+    if text.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
+        return "'" + text
+    return text
 
 
 @app.get("/api/v1/analyses/export.csv", tags=["research"])
@@ -389,7 +399,7 @@ async def export_analyses(
             [
                 record["id"],
                 record["study_id"] or "",
-                record["study_name"] or "",
+                _safe_csv_text(record["study_name"]),
                 record["created_at"],
                 record["image_format"],
                 record["modality"] or "",
