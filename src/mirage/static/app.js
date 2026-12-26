@@ -55,9 +55,12 @@ async function loadSummary() {
 }
 
 function createStudyCard(study) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "study-item" + (study.id === state.selectedStudyId ? " selected" : "");
+  const container = document.createElement("div");
+  container.className = "study-card";
+
+  const selectButton = document.createElement("button");
+  selectButton.type = "button";
+  selectButton.className = "study-item" + (study.id === state.selectedStudyId ? " selected" : "");
   const title = document.createElement("strong");
   title.textContent = study.name;
   const description = document.createElement("span");
@@ -65,13 +68,45 @@ function createStudyCard(study) {
   const status = document.createElement("span");
   status.className = "study-status" + (study.status === "archived" ? " archived" : "");
   status.textContent = study.status;
-  button.append(title, description, status);
-  button.addEventListener("click", () => {
+  selectButton.append(title, description, status);
+  selectButton.addEventListener("click", () => {
     state.selectedStudyId = study.id;
     state.offset = 0;
     refreshWorkspace().catch((error) => showMessage(error.message, "error"));
   });
-  return button;
+
+  const archiveButton = document.createElement("button");
+  archiveButton.type = "button";
+  archiveButton.className = "study-archive";
+  archiveButton.textContent = study.status === "archived" ? "Reopen" : "Archive";
+  archiveButton.setAttribute(
+    "aria-label",
+    (study.status === "archived" ? "Reopen " : "Archive ") + study.name
+  );
+  archiveButton.addEventListener("click", async () => {
+    archiveButton.disabled = true;
+    try {
+      const statusValue = study.status === "archived" ? "active" : "archived";
+      await api("/api/v1/studies/" + encodeURIComponent(study.id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: statusValue }),
+      });
+      if (state.selectedStudyId === study.id && statusValue === "archived") {
+        state.selectedStudyId = "";
+        state.offset = 0;
+      }
+      await refreshWorkspace();
+      showMessage(statusValue === "archived" ? "Study archived." : "Study reopened.", "success");
+    } catch (error) {
+      showMessage(error.message, "error");
+    } finally {
+      archiveButton.disabled = false;
+    }
+  });
+
+  container.append(selectButton, archiveButton);
+  return container;
 }
 
 async function loadStudies() {
