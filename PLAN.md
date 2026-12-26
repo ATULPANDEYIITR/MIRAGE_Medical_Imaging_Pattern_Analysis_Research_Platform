@@ -21,6 +21,11 @@
 - [x] Exclude local secrets, medical-image data, user data, Git metadata, and development artifacts from Docker build context.
 - [x] Validate the upgrade branch in GitHub Actions run 51909083923: all five jobs passed; each Python 3.11/3.12/3.13 job passed 51 tests at 96.98% coverage; Ruff, wheel, compile, dependency audit, and Docker smoke checks passed.
 - [x] Open PR #6 for review; changes remain isolated from `main` and are not merged.
+- [x] Add a responsive browser research dashboard for study organization, image analysis, saved-result browsing, and CSV export.
+- [x] Add SQLite study/result persistence with schema versioning, indexed queries, pagination, and active/archived study state.
+- [x] Persist derived features and technical metadata without persisting original image bytes or source pixel arrays.
+- [x] Add database readiness checks, persistent Docker volume, and verified SQLite backup/restore utility.
+- [x] Add API, database, user, and deployment documentation and database integration tests.
 - [ ] Repeat the README setup from a fresh local clone. This execution environment could not resolve github.com; hosted GitHub Actions checkout succeeded.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
 - [ ] Create the requested backup/release tags. The connected GitHub actions expose branch updates but not tag creation.
@@ -37,8 +42,8 @@
 - The platform is a research utility, not a medical device or clinical decision-support system.
 - Source uploads are processed in memory or temporary storage; source images are not persisted by the application.
 - Only technical fields such as dimensions, format, features, and a constrained DICOM modality code are returned.
-- The initial scope contains no account system, study database, model training, segmentation, or diagnostic classifier.
-- Compose binds to loopback and runs with a non-root user, read-only root filesystem, dropped Linux capabilities, and a temporary writable /tmp.
+- The current scope contains a single-workspace study database and result history, but no account system, multi-tenant isolation, model training, segmentation, or diagnostic classifier.
+- Compose binds to loopback and runs with a non-root user, read-only root filesystem, dropped Linux capabilities, a persistent SQLite volume, and a temporary writable /tmp.
 - Gradients are in array-index units. DICOM pixel spacing and NIfTI affine spacing/orientation are not applied.
 - The test client uses httpx2, the supported transport for the current Starlette release.
 
