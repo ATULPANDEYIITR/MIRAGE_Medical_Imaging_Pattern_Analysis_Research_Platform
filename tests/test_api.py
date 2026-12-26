@@ -218,7 +218,9 @@ def test_streamed_upload_rejection_closes_parser_temporary_file(monkeypatch) -> 
     assert len(created_files) == 1
     assert created_files[0].closed
 
-def _run_analysis_middleware(headers: list[tuple[bytes, bytes]]) -> tuple[list[dict[str, object]], bool]:
+def _run_analysis_middleware(
+    headers: list[tuple[bytes, bytes]],
+) -> tuple[list[dict[str, object]], bool]:
     messages: list[dict[str, object]] = []
     downstream_called = False
 
