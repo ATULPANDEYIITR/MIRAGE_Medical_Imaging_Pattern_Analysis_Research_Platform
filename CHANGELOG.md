@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Neutralize spreadsheet-formula prefixes in user-controlled CSV study-name fields.
+- Restrict SQLite database and generated backup file modes on POSIX hosts; document Windows ACL requirements.
+- Improve keyboard access to the image-file selector and exercise dashboard, database readiness, backup, and restart persistence in the container workflow.
+
 - Add a responsive browser research workspace with study create/search/archive/reopen controls, image analysis, saved-result browsing, pagination, and CSV export.
 - Add a schema-versioned SQLite store for study metadata and derived feature results; original image files and pixels remain transient.
 - Add database readiness checks, persistent Docker volume configuration, and a consistent verified SQLite backup/restore CLI.
