@@ -16,7 +16,7 @@ Public routes include `/healthz`, `/readyz`, `/api/v1/auth/setup-status`, and `P
 | GET | `/api/v1/users` | List accounts (administrator only) |
 | POST | `/api/v1/users` | Create an account (administrator only) |
 | PATCH | `/api/v1/users/{user_id}` | Update role/active state (administrator only) |
-| GET | `/api/v1/audit-events` | Read account/authentication audit events (administrator only) |
+| GET | `/api/v1/audit-events` | Read account and research activity audit events (administrator only; bounded pagination) |
 | GET | `/api/v1/capabilities` | Formats, limits, retention and research-scope declaration |
 | GET | `/api/v1/dashboard/summary` | Active/archived study and analysis counts |
 | GET | `/api/v1/studies` | Search/list studies; optional `status`, `q`, `limit`, `offset` |
