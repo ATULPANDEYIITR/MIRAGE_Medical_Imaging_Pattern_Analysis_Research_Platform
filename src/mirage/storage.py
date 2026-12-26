@@ -377,6 +377,35 @@ class ResearchStore:
                 ).fetchone()[0]
             )
 
+    def create_first_admin(self, username: str, password_hash: str) -> dict[str, object]:
+        """Atomically bootstrap the first active administrator account."""
+        user_id = str(uuid.uuid4())
+        timestamp = _now()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = int(
+                connection.execute(
+                    "SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1"
+                ).fetchone()[0]
+            )
+            if existing:
+                raise ValueError("An active administrator already exists.")
+            connection.execute(
+                """
+                INSERT INTO users(
+                    id, username, password_hash, role, is_active, created_at, updated_at
+                )
+                VALUES (?, ?, ?, 'admin', 1, ?, ?)
+                """,
+                (user_id, username.casefold(), password_hash, timestamp, timestamp),
+            )
+            row = connection.execute(
+                "SELECT id, username, role, is_active, created_at, updated_at "
+                "FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        return self._user_record(row)  # type: ignore[return-value]
+
     def create_user(
         self, username: str, password_hash: str, role: str = "researcher"
     ) -> dict[str, object]:

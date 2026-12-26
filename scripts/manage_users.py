@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import sqlite3
 import sys
 
 from mirage.config import load_settings
@@ -32,14 +33,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         username = normalize_username(arguments.username)
         store = ResearchStore(load_settings().database_path)
-        if store.active_admin_count() > 0:
-            print(
-                "An active administrator already exists. Use an administrator account "
-                "to create additional users.",
-                file=sys.stderr,
-            )
-            return 2
-
         if arguments.password_stdin:
             password = sys.stdin.readline()
             if password.endswith("\n"):
@@ -54,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
 
         validate_password(password)
-        user = store.create_user(username, hash_password(password), "admin")
+        user = store.create_first_admin(username, hash_password(password))
         store.record_audit_event(
             str(user["id"]),
             "administrator_bootstrapped",
@@ -62,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
             str(user["id"]),
             details={"role": "admin"},
         )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, sqlite3.IntegrityError) as exc:
         print(f"Administrator setup failed: {exc}", file=sys.stderr)
         return 1
 
