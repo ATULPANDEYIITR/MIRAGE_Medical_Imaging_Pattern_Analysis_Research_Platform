@@ -58,11 +58,13 @@ Stop the application before replacing the live database. The service container m
 ```bash
 docker compose stop mirage
 docker compose cp ./backups/mirage-backup.sqlite3 mirage:/var/lib/mirage/restore.sqlite3
-docker compose run --rm --no-deps --entrypoint python mirage \
+docker compose run --rm --no-deps --user 0 --entrypoint python mirage \
   scripts/manage_database.py restore \
   --source /var/lib/mirage/restore.sqlite3 \
   --destination /var/lib/mirage/mirage.sqlite3 \
   --overwrite
+docker compose run --rm --no-deps --user 0 --entrypoint chown mirage \
+  10001:10001 /var/lib/mirage/mirage.sqlite3
 docker compose up -d
 docker compose exec -T mirage rm -f /var/lib/mirage/restore.sqlite3
 ```
