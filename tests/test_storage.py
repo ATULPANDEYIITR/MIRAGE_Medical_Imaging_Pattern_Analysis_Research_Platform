@@ -228,12 +228,12 @@ def test_last_active_administrator_cannot_be_demoted_or_disabled(tmp_path) -> No
     from mirage.storage import LastAdministratorError
 
     store = ResearchStore(tmp_path / "admins.sqlite3")
-    store.create_user("only-admin", "encoded-password", "admin")
+    admin = store.create_user("only-admin", "encoded-password", "admin")
 
     with pytest.raises(LastAdministratorError):
-        store.update_user("only-admin", role="researcher")
+        store.update_user(admin["id"], role="researcher")
     with pytest.raises(LastAdministratorError):
-        store.update_user("only-admin", is_active=False)
+        store.update_user(admin["id"], is_active=False)
 
 
 
