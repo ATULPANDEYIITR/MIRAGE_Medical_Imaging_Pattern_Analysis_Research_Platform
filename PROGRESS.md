@@ -9,7 +9,7 @@
 - The earlier incremental branch `upgrade/async-analysis-request-hardening` is preserved as development history; its duplicate PR is superseded by PR #7.
 - Current product scope: responsive single-workspace dashboard, image analysis, SQLite study/result history, CSV export, persistent Compose volume, and verified backup/restore utility.
 - Last full passing CI for the expanded workspace integration: [run 51912240456](https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform/actions/runs/51912240456), commit `f181d159149542222fbaf77cdb26cfac2beb059e`. All five jobs passed; each Python 3.11/3.12/3.13 job ran 71 tests with 94.17% coverage and passed Ruff, wheel build, and compilation.
-- Changes after that run added the backup/restore CLI, extra CSV and file-permission hardening, deployment smoke checks, schema-mismatch handling, and additional tests. The current clean-branch commit requires its own passing GitHub Actions run before this latest revision can be treated as fully validated.
+- Changes after that run added backup/restore, CSV and file-permission hardening, local authentication/RBAC, user management, and schema migration. The current clean-branch commit requires its own passing GitHub Actions run before this latest revision can be treated as fully validated.
 
 ## Current implementation
 
@@ -20,6 +20,8 @@
 - Added database readiness, a persistent named Docker volume, schema version tracking, indexes, and API error handling for database failures.
 - Added an online SQLite backup/restore utility, integrity checks, POSIX owner-only database/backup permissions, and CSV spreadsheet-formula neutralization for study names.
 - Added restrictive static asset CSP, keyboard access to the upload selector, and updated API/database/user/deployment/security documentation.
+- Added schema-v2 authentication migration, Argon2id accounts, opaque server-side sessions, CSRF validation, login throttling, role-based API dependencies, administrator bootstrap CLI, account-management APIs, password-change session revocation, and authentication audit events.
+- Added login UI, role-aware browser controls, administrator user-management panel, and CI bootstrap/sign-in checks.
 - Added a Docker smoke workflow for dashboard endpoints, readiness, backup creation, non-root identity, filesystem restrictions, and persistence across service restart.
 
 ## Completed
