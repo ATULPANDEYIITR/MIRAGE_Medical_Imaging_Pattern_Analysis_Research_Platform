@@ -63,10 +63,9 @@ docker compose run --rm --no-deps --user 0 --entrypoint python mirage \
   --source /var/lib/mirage/restore.sqlite3 \
   --destination /var/lib/mirage/mirage.sqlite3 \
   --overwrite
-docker compose run --rm --no-deps --user 0 --entrypoint chown mirage \
-  10001:10001 /var/lib/mirage/mirage.sqlite3
+docker compose run --rm --no-deps --user 0 --entrypoint sh mirage \
+  -c 'chown 10001:10001 /var/lib/mirage/mirage.sqlite3 && rm -f /var/lib/mirage/restore.sqlite3'
 docker compose up -d
-docker compose exec -T mirage rm -f /var/lib/mirage/restore.sqlite3
 ```
 
 Verify `/readyz`, open the dashboard, and check the expected study/analysis counts after restoring.
