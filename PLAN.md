@@ -20,7 +20,7 @@
 - [x] Add generated request IDs and payload-free key-value request logging.
 - [x] Exclude local secrets, medical-image data, user data, Git metadata, and development artifacts from Docker build context.
 - [x] Validate the upgrade branch in GitHub Actions run 51909083923: all five jobs passed; each Python 3.11/3.12/3.13 job passed 51 tests at 96.98% coverage; Ruff, wheel, compile, dependency audit, and Docker smoke checks passed.
-- [x] Open PR #6 for review; changes remain isolated from `main` and are not merged.
+- [x] Open PR #7 from `upgrade/mirage-research-workspace-final` for review; changes remain isolated from `main` and are not merged.
 - [x] Add a responsive browser research dashboard for study organization, image analysis, saved-result browsing, and CSV export.
 - [x] Add SQLite study/result persistence with schema versioning, indexed queries, pagination, and active/archived study state.
 - [x] Persist derived features and technical metadata without persisting original image bytes or source pixel arrays.
