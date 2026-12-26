@@ -70,7 +70,7 @@ The default `MIRAGE_COOKIE_SECURE=false` is for the loopback HTTP development pr
 
 The `auth_events` table records successful sign-ins, failed sign-ins, sign-outs, password changes, first-admin bootstrap, user creation and user updates. It also records study creation/status changes, completed analyses, and CSV exports with the authenticated actor and request ID. Administrators can read the bounded, paginated event list through `GET /api/v1/audit-events` or the Recent research and account activity table in the dashboard.
 
-Events record an actor where one is known, an action, resource reference, request ID, timestamp, and limited structured metadata. Research activity details contain only technical format, modality, study references, row counts, and status values. MIRAGE deliberately does not record passwords, session tokens, CSRF values, uploaded filenames, source image contents, or client IP addresses. This is an application event log, not an immutable or independently administered institutional audit service.
+Events record an actor where one is known, an action, resource reference, request ID, timestamp, and limited structured metadata. Research activity details contain only technical format, modality, study references, row counts, and status values. The administrator dashboard displays the most recent 50 events; the API supports bounded pagination. MIRAGE deliberately does not record passwords, session tokens, CSRF values, uploaded filenames, source image contents, or client IP addresses. This is an application event log, not an immutable or independently administered institutional audit service.
 
 ## Protected API behavior
 
