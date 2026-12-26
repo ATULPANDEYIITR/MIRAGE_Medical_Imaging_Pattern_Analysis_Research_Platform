@@ -52,6 +52,8 @@ def copy_database(
     if destination_path.exists():
         Path(str(destination_path) + "-wal").unlink(missing_ok=True)
         Path(str(destination_path) + "-shm").unlink(missing_ok=True)
+    if os.name != "nt":
+        os.chmod(temporary_path, 0o600)
     os.replace(temporary_path, destination_path)
     return destination_path
 
