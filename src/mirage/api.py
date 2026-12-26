@@ -418,6 +418,22 @@ async def database_error_handler(_request, exc: sqlite3.Error) -> JSONResponse:
     )
 
 
+@app.exception_handler(UnsupportedDatabaseSchema)
+async def unsupported_database_schema_handler(
+    _request, exc: UnsupportedDatabaseSchema
+) -> JSONResponse:
+    logger.error("research_database_schema_unsupported error_type=%s", type(exc).__name__)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": {
+                "code": "database_schema_unsupported",
+                "message": "The database schema is newer than this MIRAGE version supports.",
+            }
+        },
+    )
+
+
 @app.get("/api/v1/auth/setup-status", tags=["authentication"])
 async def auth_setup_status() -> dict[str, bool]:
     return {"initialized": get_store().user_count() > 0}
