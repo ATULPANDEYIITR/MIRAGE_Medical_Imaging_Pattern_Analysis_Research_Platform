@@ -88,3 +88,50 @@ def test_rejects_database_schema_newer_than_application(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="newer"):
         ResearchStore(path)
+
+def test_database_backup_and_restore_cli_round_trip(tmp_path) -> None:
+    import subprocess
+    import sys
+
+    source_path = tmp_path / "source.sqlite3"
+    backup_path = tmp_path / "backup.sqlite3"
+    restored_path = tmp_path / "restored.sqlite3"
+    source_store = ResearchStore(source_path)
+    source_store.create_study("Backup validation")
+    script = Path(__file__).parents[1] / "scripts" / "manage_database.py"
+
+    backup = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "backup",
+            "--source",
+            str(source_path),
+            "--destination",
+            str(backup_path),
+        ],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert backup.returncode == 0, backup.stderr
+    assert ResearchStore(backup_path).list_studies()[1] == 1
+
+    restored = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "restore",
+            "--source",
+            str(backup_path),
+            "--destination",
+            str(restored_path),
+            "--overwrite",
+        ],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert restored.returncode == 0, restored.stderr
+    assert ResearchStore(restored_path).list_studies()[1] == 1
+
