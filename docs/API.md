@@ -2,7 +2,7 @@
 
 The interactive OpenAPI reference is served at `/docs` while the local service is running.
 
-All routes are same-origin. JSON validation errors use FastAPI's standard 422 response. Application errors return a `detail` object containing a stable `code` and safe `message`. Responses include `X-Request-ID`.
+All routes are same-origin. JSON validation errors use FastAPI's standard 422 response. Application errors return a `detail` object containing a stable `code` and safe `message`. Database unavailability returns `503 database_unavailable`; a database schema created by a newer application returns `503 database_schema_unsupported` without modifying or downgrading the database. Responses include `X-Request-ID`.
 
 | Method | Route | Purpose |
 |---|---|---|
