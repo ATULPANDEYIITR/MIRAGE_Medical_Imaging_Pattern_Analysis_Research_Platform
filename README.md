@@ -13,7 +13,7 @@ MIRAGE is a research utility for inspecting medical-image files and calculating 
 - Deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
 - A raw-body ASGI guard rejects oversized multipart uploads before form parsing; malformed or duplicated `Content-Length` headers are rejected, and file/decoded-pixel limits are enforced. Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
 - CPU-heavy decoding and feature extraction run in AnyIO worker threads, with a configurable per-process concurrency limit to avoid blocking the ASGI event loop or allowing unlimited simultaneous analyses.
-- HTTP responses include a server-generated `X-Request-ID`; key-value request logs record method, route, status, and duration without logging request bodies, query strings, filenames, or image metadata.
+- Normal API responses and middleware-generated ingress rejections include a server-generated `X-Request-ID`; key-value request logs record method, route, status, and duration without logging request bodies, query strings, filenames, or image metadata.
 - Unit and API tests, GitHub Actions CI, dependency update automation, and a non-root container profile.
 
 ## Requirements
@@ -116,7 +116,7 @@ python -m pip wheel --no-deps --wheel-dir dist .
 python -m compileall -q src main.py tests
 ```
 
-GitHub Actions runs Ruff, tests with an 80% coverage threshold, wheel builds, and bytecode compilation on Python 3.11, 3.12, and 3.13. Separate jobs audit resolved dependencies and build/run the restricted Docker Compose service. The latest successful run (51234513029) passed all five jobs: 40 tests and 95.93% coverage per Python version, a passing dependency audit with one ignored advisory, and a passing container security smoke test.
+GitHub Actions runs Ruff, tests with an 80% coverage threshold, wheel builds, and bytecode compilation on Python 3.11, 3.12, and 3.13. Separate jobs audit resolved dependencies and build/run the restricted Docker Compose service. The final pull-request validation for the asynchronous-analysis and request-hardening upgrade, [run 51909083923](https://github.com/ATULPANDEYIITR/MIRAGE_Medical_Imaging_Pattern_Analysis_Research_Platform/actions/runs/51909083923), passed all five jobs. Each Python version ran 51 tests with 96.98% coverage; lint, wheel build, compilation, dependency audit, and Docker Compose smoke checks also passed. The dependency audit retains the documented exception for CVE-2026-137940.
 
 ## Container deployment
 
@@ -170,7 +170,7 @@ JSON response (no source-file persistence)
 - Request filenames are not echoed in API responses or application logs.
 - The raw multipart body is capped before Starlette parses it, malformed/duplicated `Content-Length` headers are rejected, and file/voxel limits are enforced again at the analysis boundary. Raster decompression-bomb warnings are treated as errors.
 - Image decoding and numerical analysis are bounded by a per-process capacity limiter and executed in worker threads rather than on the asynchronous event loop.
-- Each request receives a generated correlation ID. Request logs contain only method, fixed route path, status, and duration; request bodies, query strings, filenames, and DICOM metadata are not logged.
+- Normal API responses and middleware-generated ingress rejections receive a generated correlation ID. Request logs contain only method, fixed route path, status, and duration; request bodies, query strings, filenames, and DICOM metadata are not logged.
 - `.dockerignore` excludes local secrets, image files, medical-image formats, data/upload directories, Git metadata, and development artifacts from the Docker build context.
 - The service does not implement user identity, authentication, authorization, tenant isolation, audit trails, encryption-at-rest, or clinical data retention controls. Keep it on localhost or behind an approved security boundary. See [docs/SECURITY.md](docs/SECURITY.md) for the explicit security boundary and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the request-processing model.
 - **Temporary Pillow advisory exception:** CVE-2026-137940 affects explicit `PIL.ImageMath` integer division/modulo on mode-I TIFF data. MIRAGE does not import or call `PIL.ImageMath`. The current upstream advisory lists no patched release; CI excludes only this CVE from `pip-audit` and continues checking every other dependency. Remove the exception when Pillow publishes a fix.
