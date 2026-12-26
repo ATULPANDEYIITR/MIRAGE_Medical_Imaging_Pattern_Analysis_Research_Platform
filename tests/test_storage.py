@@ -183,9 +183,16 @@ def test_migrates_version_one_database_without_losing_research_records(tmp_path)
         CREATE INDEX idx_analyses_created
             ON analyses(created_at DESC);
         INSERT INTO studies(id, name, description, status, created_at, updated_at)
-            VALUES ('legacy-study', 'Legacy Study', '', 'active', '2026-01-01', '2026-01-01');
-        INSERT INTO analyses(id, study_id, image_format, modality, features_json, created_at)
-            VALUES ('legacy-analysis', 'legacy-study', 'PNG', NULL, '{"shape":[2,2]}', '2026-01-01');
+            VALUES (
+                'legacy-study', 'Legacy Study', '', 'active', '2026-01-01', '2026-01-01'
+            );
+        INSERT INTO analyses(
+            id, study_id, image_format, modality, features_json, created_at
+        )
+            VALUES (
+                'legacy-analysis', 'legacy-study', 'PNG', NULL,
+                '{"shape":[2,2]}', '2026-01-01'
+            );
         PRAGMA user_version = 1;
         """
     )
@@ -202,11 +209,12 @@ def test_migrates_version_one_database_without_losing_research_records(tmp_path)
 
 
 def test_user_sessions_are_revocable_and_expire(tmp_path) -> None:
-    from mirage.storage import ResearchStore
     from mirage.security import PASSWORD_HASHER
+    from mirage.storage import ResearchStore
 
     store = ResearchStore(tmp_path / "sessions.sqlite3")
-    user = store.create_user("session-user", PASSWORD_HASHER.hash("Long-Test-Password-2026!"), "researcher")
+    password_hash = PASSWORD_HASHER.hash("Long-Test-Password-2026!")
+    user = store.create_user("session-user", password_hash, "researcher")
     store.create_session(user["id"], "session-token-hash", "csrf-token-hash", 3600)
 
     assert store.get_session("session-token-hash")["username"] == "session-user"
