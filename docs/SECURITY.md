@@ -22,6 +22,8 @@
 - The last active administrator cannot be demoted or disabled. Disabling a user revokes its sessions; password changes revoke all sessions for that account.
 - Account and authentication events are stored in SQLite. This is not a tamper-resistant or externally administered institutional audit service.
 
+- A database schema newer than the running application is rejected with a safe readiness error; MIRAGE does not downgrade or recreate the database automatically.
+
 ## Not implemented
 
 The service provides local user identity and role-based authorization for a single workspace. It does not provide SSO/OIDC/SAML, MFA, tenant isolation, TLS termination, encryption-at-rest, retention policies, tamper-resistant centralized logs, or clinical governance. The dashboard and APIs are available to any process that can reach the loopback listener. Keep the service local or put it behind an institution-approved identity-aware gateway and network boundary before shared access.
