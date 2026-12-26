@@ -6,6 +6,7 @@ Uploaded source images and patient-identifying DICOM attributes are never stored
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from collections.abc import Iterator
@@ -27,7 +28,16 @@ class ResearchStore:
         self.database_path = str(Path(database_path).expanduser())
         if self.database_path == ":memory:":
             raise ValueError("MIRAGE_DATABASE_PATH must point to a persistent database file.")
-        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        database_file = Path(self.database_path)
+        database_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name != "nt":
+            descriptor = os.open(
+                self.database_path,
+                os.O_CREAT | os.O_RDWR,
+                0o600,
+            )
+            os.close(descriptor)
+            os.chmod(self.database_path, 0o600)
         self._initialize()
 
     @contextmanager
