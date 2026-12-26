@@ -727,14 +727,20 @@ async def list_studies(
     return {"items": records, "total": total, "limit": limit, "offset": offset}
 
 
-@app.post(
-    "/api/v1/studies",
-    status_code=201,
-    tags=["research"],
-    dependencies=[Depends(require_researcher)],
-)
-async def create_study(payload: StudyCreate) -> dict[str, object]:
+@app.post("/api/v1/studies", status_code=201, tags=["research"])
+async def create_study(
+    payload: StudyCreate,
+    request: Request,
+    session: dict[str, object] = Depends(require_researcher),
+) -> dict[str, object]:
     study = get_store().create_study(payload.name, payload.description)
+    get_store().record_audit_event(
+        str(session["user_id"]),
+        "study_created",
+        "study",
+        str(study["id"]),
+        _request_id(request),
+    )
     return {"item": study}
 
 
@@ -753,18 +759,27 @@ async def get_study(study_id: str) -> dict[str, object]:
     return {"item": study}
 
 
-@app.patch(
-    "/api/v1/studies/{study_id}",
-    tags=["research"],
-    dependencies=[Depends(require_researcher)],
-)
-async def update_study(study_id: str, payload: StudyStatusUpdate) -> dict[str, object]:
+@app.patch("/api/v1/studies/{study_id}", tags=["research"])
+async def update_study(
+    study_id: str,
+    payload: StudyStatusUpdate,
+    request: Request,
+    session: dict[str, object] = Depends(require_researcher),
+) -> dict[str, object]:
     study = get_store().set_study_status(study_id, payload.status)
     if study is None:
         raise HTTPException(
             status_code=404,
             detail={"code": "study_not_found", "message": "The requested study does not exist."},
         )
+    get_store().record_audit_event(
+        str(session["user_id"]),
+        "study_status_updated",
+        "study",
+        study_id,
+        _request_id(request),
+        {"status": payload.status},
+    )
     return {"item": study}
 
 
@@ -784,16 +799,22 @@ def _safe_csv_text(value: object) -> str:
     return text
 
 
-@app.get(
-    "/api/v1/analyses/export.csv",
-    tags=["research"],
-    dependencies=[Depends(require_authenticated)],
-)
+@app.get("/api/v1/analyses/export.csv", tags=["research"])
 async def export_analyses(
+    request: Request,
     study_id: str | None = None,
     limit: int = Query(default=10000, ge=1, le=10000),
+    session: dict[str, object] = Depends(require_authenticated),
 ) -> Response:
     records, total = get_store().list_analyses(study_id=study_id, limit=limit, offset=0)
+    get_store().record_audit_event(
+        str(session["user_id"]),
+        "analysis_exported",
+        "analysis_export",
+        study_id,
+        _request_id(request),
+        {"exported_rows": len(records), "total_rows": total},
+    )
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(
@@ -883,10 +904,12 @@ async def get_analysis(analysis_id: str) -> dict[str, object]:
     return {"item": record}
 
 
-@app.post("/api/v1/analyze", tags=["research"], dependencies=[Depends(require_researcher)])
+@app.post("/api/v1/analyze", tags=["research"])
 async def analyze(
+    request: Request,
     file: UploadFile = File(...),  # noqa: B008
     study_id: str | None = Form(default=None),
+    session: dict[str, object] = Depends(require_researcher),
 ) -> dict[str, object]:
     async with analysis_limiter:
         try:
@@ -941,6 +964,18 @@ async def analyze(
             loaded.image_format,
             loaded.modality,
             features,
+        )
+        get_store().record_audit_event(
+            str(session["user_id"]),
+            "analysis_created",
+            "analysis",
+            analysis_id,
+            _request_id(request),
+            {
+                "study_id": study_id,
+                "format": loaded.image_format,
+                "modality": loaded.modality,
+            },
         )
 
     return {
