@@ -14,27 +14,46 @@
 - [x] Build and run the Compose container in GitHub Actions; verify health/capabilities, non-root UID 10001, read-only application filesystem, writable /tmp, and clean shutdown.
 - [x] Add resolved dependency auditing with a single documented exception for CVE-2026-137940, which currently has no released Pillow fix and requires ImageMath operations not used by this application.
 - [x] Document setup, API use, configuration, feature interpretation, limitations, privacy, and deployment constraints.
-- [ ] Repeat the README setup from a fresh local clone. This execution environment could not resolve github.com; hosted GitHub Actions checkout succeeded.
+- [x] Offload image decoding and feature extraction to AnyIO worker threads rather than blocking the ASGI event loop.
+- [x] Bound concurrent upload/decode/analysis work per process with a validated `MIRAGE_MAX_CONCURRENT_ANALYSES` setting and capability disclosure.
+- [x] Reject malformed, non-ASCII, and duplicated `Content-Length` headers before multipart parsing.
+- [x] Add generated request IDs and payload-free key-value request logging.
+- [x] Exclude local secrets, medical-image data, user data, Git metadata, and development artifacts from Docker build context.
+- [x] Validate the upgrade branch in GitHub Actions run 51909083923: all five jobs passed; each Python 3.11/3.12/3.13 job passed 51 tests at 96.98% coverage; Ruff, wheel, compile, dependency audit, and Docker smoke checks passed.
+- [x] Open PR #7 from `upgrade/mirage-research-workspace-final` for review; changes remain isolated from `main` and are not merged.
+- [x] Add a responsive browser research dashboard for study organization, image analysis, saved-result browsing, and CSV export.
+- [x] Add SQLite study/result persistence with schema versioning, indexed queries, pagination, and active/archived study state.
+- [x] Persist derived features and technical metadata without persisting original image bytes or source pixel arrays.
+- [x] Add database readiness checks, persistent Docker volume, and verified SQLite backup/restore utility.
+- [x] Add API, database, user, and deployment documentation and database integration tests.
+- [x] Add SQLite, responsive research dashboard, study lifecycle, analysis history, bounded CSV export, named-volume persistence, backup/restore utility, and deployment runbook.
+- [x] Add CSV formula neutralization and POSIX database/backup file permission hardening.
+- [x] Add local account authentication, Argon2id password hashes, server-side sessions, CSRF validation, login throttling, admin/researcher/viewer RBAC, first-admin bootstrap CLI, account management, last-admin protection, and authentication audit events.
+- [x] Add sign-in UI and admin user-management panel; adapt CI container workflow to bootstrap and authenticate before protected API checks.
+- [x] Add authenticated audit events for study creation/status changes, completed analyses, and CSV exports; expose recent activity to administrators.
+- [x] Return a safe `503 database_schema_unsupported` response for every API route when the stored database schema is newer than the running application.
+- [ ] Complete a fresh local clone test and a green CI run for the latest authentication/RBAC, backup/restore, CSV safety, file-permission, and container-persistence changes.
+- [ ] Complete tenant isolation, external SSO/OIDC and MFA, and institution-grade immutable audit export before any multi-organization deployment.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
 - [ ] Create the requested backup/release tags. The connected GitHub actions expose branch updates but not tag creation.
 
 ## Milestones
 
 1. **Core analysis pipeline:** bounded image decoding, feature extraction, API responses, and error handling. Implemented.
-2. **Quality and resilience:** API/unit tests, Ruff, coverage gate, raw request protection, and DICOM/NIfTI/TIFF edge cases. Implemented and green in hosted CI.
-3. **Delivery and operations:** Python version matrix, wheel build, dependency audit, Docker Compose build/startup/security smoke tests, and Dependabot. Implemented and green in hosted CI, with one explicitly documented unpatched advisory exception.
-4. **Release readiness:** fresh local clone, Git tags, and independent security/privacy/clinical review remain outstanding.
+2. **Research workspace:** browser dashboard, SQLite studies/results, archive lifecycle, history, and CSV exports. Implemented; expanded-workspace CI passed on the integration commit.
+3. **Quality and operations:** async processing, request hardening, database backup/restore, file permissions, Docker persistence, and CI automation. Implemented; newest follow-up CI still pending.
+4. **Release readiness:** fresh local clone, exact-head CI, deployment target, identity/access-control integration, and independent security/privacy/clinical review remain outstanding.
 
 ## Design decisions
 
 - The platform is a research utility, not a medical device or clinical decision-support system.
 - Source uploads are processed in memory or temporary storage; source images are not persisted by the application.
 - Only technical fields such as dimensions, format, features, and a constrained DICOM modality code are returned.
-- The initial scope contains no account system, study database, model training, segmentation, or diagnostic classifier.
-- Compose binds to loopback and runs with a non-root user, read-only root filesystem, dropped Linux capabilities, and a temporary writable /tmp.
+- The current scope contains a single-workspace study database and result history, but no account system, multi-tenant isolation, model training, segmentation, or diagnostic classifier.
+- Compose binds to loopback and runs with a non-root user, read-only root filesystem, dropped Linux capabilities, a persistent SQLite volume, and a temporary writable /tmp.
 - Gradients are in array-index units. DICOM pixel spacing and NIfTI affine spacing/orientation are not applied.
 - The test client uses httpx2, the supported transport for the current Starlette release.
 
 ## Release constraints
 
-MIRAGE is not ready for public or clinical deployment. It has no authentication, authorization, tenant isolation, audit logging, or clinical validation. No production target or credentials were supplied. The pip-audit job temporarily ignores only CVE-2026-137940; remove that exception when a fixed Pillow release is available.
+MIRAGE is a local single-workspace research app, not a public or clinical deployment. It has no authentication, authorization, tenant isolation, identified-user audit trail, or clinical validation. No production target or credentials were supplied. The pip-audit job temporarily ignores only CVE-2026-137940; remove that exception when a fixed Pillow release is available.
