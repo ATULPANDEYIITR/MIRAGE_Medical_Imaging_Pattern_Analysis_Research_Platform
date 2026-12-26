@@ -15,7 +15,7 @@ MIRAGE is a research utility for inspecting medical-image files and calculating 
 - SQLite-backed study metadata and derived analysis history. Original source images, source pixels, and submitted filenames are not retained.
 - Study search, active/archived lifecycle, paginated analysis history, per-study filtering, and CSV export of up to 10,000 result rows per request.
 - Local account authentication with Argon2id password hashes, server-side sessions, CSRF protection, login throttling, and administrator/researcher/viewer roles.
-- Administrator user management, last-admin protection, session revocation, and paginated authentication audit events.
+- Administrator user management, last-admin protection, session revocation, and paginated user-attributed audit events for account and research operations.
 - A raw-body ASGI guard rejects oversized multipart uploads before form parsing; malformed or duplicated `Content-Length` headers are rejected, and file/decoded-pixel limits are enforced. Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
 - CPU-heavy decoding and feature extraction run in AnyIO worker threads, with a configurable per-process concurrency limit to avoid blocking the ASGI event loop or allowing unlimited simultaneous analyses.
 - Normal API responses and middleware-generated ingress rejections include a server-generated `X-Request-ID`; key-value request logs record method, route, status, and duration without logging request bodies, query strings, filenames, or image metadata.
