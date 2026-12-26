@@ -2,7 +2,7 @@
 
 The interactive OpenAPI reference is served at `/docs` while the local service is running.
 
-All routes are same-origin. JSON validation errors use FastAPI's standard 422 response. Application errors return a `detail` object containing a stable `code` and safe `message`. Responses include `X-Request-ID`.
+All research and account-management routes except setup status and login require an active session. Mutating routes require the CSRF cookie in the `X-MIRAGE-CSRF` request header. Administrator-only routes additionally enforce the `admin` role; research mutations require `admin` or `researcher`; `viewer` is read-only. All routes are same-origin. JSON validation errors use FastAPI's standard 422 response. Application errors return a `detail` object containing a stable `code` and safe `message`. Responses include `X-Request-ID`.
 
 | Method | Route | Purpose |
 |---|---|---|
