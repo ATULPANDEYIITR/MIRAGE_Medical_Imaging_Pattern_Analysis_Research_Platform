@@ -274,7 +274,7 @@ def test_rejects_duplicate_content_length_before_form_parsing() -> None:
 
 def test_rejects_non_ascii_content_length_before_form_parsing() -> None:
     messages, downstream_called = _run_analysis_middleware(
-        [(b"content-length", b"\\xff")]
+        [(b"content-length", b"\xff")]
     )
 
     assert downstream_called is False
