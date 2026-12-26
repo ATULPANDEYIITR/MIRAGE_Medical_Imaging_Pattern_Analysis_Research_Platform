@@ -1,5 +1,16 @@
 # User guide
 
+## Sign in and roles
+
+A workspace administrator must first be provisioned locally using the command in [Authentication and roles](AUTHENTICATION.md). Sign in with the username and password supplied to you.
+
+The available roles are:
+- **Administrator:** manage accounts and access events, as well as all research functions.
+- **Researcher:** create and archive studies, analyze images, and read results.
+- **Viewer:** read studies and saved results without changing research data.
+
+Administrators create accounts in the User management panel. New account credentials should be shared through an approved secure channel. Change the initial password after signing in.
+
 ## Open the workspace
 
 Start the service locally or with Docker Compose, then open `http://127.0.0.1:8000`. The dashboard checks `/readyz` before loading workspace data.
