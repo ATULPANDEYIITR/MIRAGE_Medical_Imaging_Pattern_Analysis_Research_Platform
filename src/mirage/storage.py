@@ -8,10 +8,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterator
 
 
 def _now() -> str:
@@ -193,7 +193,9 @@ class ResearchStore:
         with self._connection() as connection:
             connection.execute(
                 """
-                INSERT INTO analyses(id, study_id, image_format, modality, features_json, created_at)
+                INSERT INTO analyses(
+                    id, study_id, image_format, modality, features_json, created_at
+                )
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
