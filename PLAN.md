@@ -30,7 +30,10 @@
 - [x] Add CSV formula neutralization and POSIX database/backup file permission hardening.
 - [x] Add local account authentication, Argon2id password hashes, server-side sessions, CSRF validation, login throttling, admin/researcher/viewer RBAC, first-admin bootstrap CLI, account management, last-admin protection, and authentication audit events.
 - [x] Add sign-in UI and admin user-management panel; adapt CI container workflow to bootstrap and authenticate before protected API checks.
+- [x] Add authenticated audit events for study creation/status changes, completed analyses, and CSV exports; expose recent activity to administrators.
+- [x] Return a safe `503 database_schema_unsupported` response for every API route when the stored database schema is newer than the running application.
 - [ ] Complete a fresh local clone test and a green CI run for the latest authentication/RBAC, backup/restore, CSV safety, file-permission, and container-persistence changes.
+- [ ] Complete tenant isolation, external SSO/OIDC and MFA, and institution-grade immutable audit export before any multi-organization deployment.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
 - [ ] Create the requested backup/release tags. The connected GitHub actions expose branch updates but not tag creation.
 
