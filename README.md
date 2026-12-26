@@ -1,6 +1,6 @@
 # MIRAGE Medical Imaging Pattern Analysis Research Platform
 
-MIRAGE is a research utility for inspecting medical-image files and calculating reproducible, non-diagnostic image statistics. The initial release provides a small FastAPI service, bounded image decoding, and a documented feature-extraction pipeline.
+MIRAGE is a research utility for inspecting medical-image files and calculating reproducible, non-diagnostic image statistics. It provides a bounded FastAPI service, multi-format image decoding, and a deterministic feature-extraction pipeline.
 
 > **Research use only.** MIRAGE is not a medical device, is not validated for clinical use, and must not be used to diagnose, screen, triage, monitor, or choose treatment for a person. Its numerical features are not clinical findings.
 
@@ -11,7 +11,9 @@ MIRAGE is a research utility for inspecting medical-image files and calculating 
 - DICOM support using pydicom and NIfTI support using nibabel.
 - Raw multipart request-body, file-byte, and decoded-pixel limits; dimensionality checks; and explicit error responses.
 - Deterministic intensity range/mean/standard deviation, histogram entropy, nonzero fraction, gradient magnitude, and 2D Laplacian variance.
-- A raw-body ASGI guard rejects oversized multipart uploads before form parsing; file and decoded-pixel limits are also enforced. Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
+- A raw-body ASGI guard rejects oversized multipart uploads before form parsing; malformed or duplicated `Content-Length` headers are rejected, and file/decoded-pixel limits are enforced. Uploads are processed transiently. Source images are not stored by the application, and submitted filenames or patient-identifying DICOM fields are not returned.
+- CPU-heavy decoding and feature extraction run in AnyIO worker threads, with a configurable per-process concurrency limit to avoid blocking the ASGI event loop or allowing unlimited simultaneous analyses.
+- HTTP responses include a server-generated `X-Request-ID`; key-value request logs record method, route, status, and duration without logging request bodies, query strings, filenames, or image metadata.
 - Unit and API tests, GitHub Actions CI, dependency update automation, and a non-root container profile.
 
 ## Requirements
@@ -74,7 +76,7 @@ curl --fail-with-body -X POST \
   http://127.0.0.1:8000/api/v1/analyze
 ```
 
-The response contains an analysis identifier, file format, optional constrained modality code, feature values, and a research-use notice. It does not contain the original filename or source pixels.
+The response contains an analysis identifier, file format, optional constrained modality code, feature values, and a research-use notice. It does not contain the original filename or source pixels. The `X-Request-ID` response header can be matched to the server's request log entry.
 
 ## Analysis output
 
@@ -100,8 +102,9 @@ Copy `.env.example` to `.env` when using Docker Compose, then change values only
 | --- | ---: | --- |
 | `MIRAGE_MAX_UPLOAD_BYTES` | `26214400` | Maximum upload size in bytes (25 MiB) |
 | `MIRAGE_MAX_VOXELS` | `10000000` | Maximum decoded pixels/voxels |
+| `MIRAGE_MAX_CONCURRENT_ANALYSES` | `2` | Maximum simultaneous upload/decode/analysis requests per application process |
 
-Invalid or non-positive values cause startup to fail rather than silently disabling limits.
+Invalid or non-positive values cause startup to fail rather than silently disabling limits. The concurrency limit is per process; multiple Uvicorn workers each receive their own independent limit.
 
 ## Tests and code quality
 
@@ -165,8 +168,11 @@ JSON response (no source-file persistence)
 - The application does not persist source images. Multipart uploads are closed after being read; NIfTI decoding uses a temporary file which is removed after loading.
 - DICOM parsing uses the pixel data and a constrained modality code for its result. Patient name, ID, birth date, institution, and other identifying fields are not returned or persisted.
 - Request filenames are not echoed in API responses or application logs.
-- The raw multipart body is capped before Starlette parses it, and file/voxel limits are enforced again at the analysis boundary. Raster decompression-bomb warnings are treated as errors.
-- The service does not implement user identity, authentication, authorization, tenant isolation, audit trails, encryption-at-rest, or clinical data retention controls. Keep it on localhost or behind an approved security boundary.
+- The raw multipart body is capped before Starlette parses it, malformed/duplicated `Content-Length` headers are rejected, and file/voxel limits are enforced again at the analysis boundary. Raster decompression-bomb warnings are treated as errors.
+- Image decoding and numerical analysis are bounded by a per-process capacity limiter and executed in worker threads rather than on the asynchronous event loop.
+- Each request receives a generated correlation ID. Request logs contain only method, fixed route path, status, and duration; request bodies, query strings, filenames, and DICOM metadata are not logged.
+- `.dockerignore` excludes local secrets, image files, medical-image formats, data/upload directories, Git metadata, and development artifacts from the Docker build context.
+- The service does not implement user identity, authentication, authorization, tenant isolation, audit trails, encryption-at-rest, or clinical data retention controls. Keep it on localhost or behind an approved security boundary. See [docs/SECURITY.md](docs/SECURITY.md) for the explicit security boundary and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the request-processing model.
 - **Temporary Pillow advisory exception:** CVE-2026-137940 affects explicit `PIL.ImageMath` integer division/modulo on mode-I TIFF data. MIRAGE does not import or call `PIL.ImageMath`. The current upstream advisory lists no patched release; CI excludes only this CVE from `pip-audit` and continues checking every other dependency. Remove the exception when Pillow publishes a fix.
 - Do not upload identifiable patient information to an unapproved environment.
 
