@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="MIRAGE research workspace for non-diagnostic medical image feature analysis.">
+  <title>MIRAGE | Research Workspace</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="MIRAGE home">
+      <span class="brand-mark">M</span>
+      <span><strong>MIRAGE</strong><small>MEDICAL IMAGING RESEARCH</small></span>
+    </a>
+    <div class="topbar-meta">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="service-status">Connecting to research service…</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">RESEARCH WORKSPACE / NON-DIAGNOSTIC</p>
+        <h1>Image analysis, <span>made reproducible.</span></h1>
+        <p class="hero-copy">Organize research studies, calculate descriptive image features, and export structured results. Source images are processed transiently and are not retained.</p>
+      </div>
+      <div class="scope-note">
+        <strong>Research use only</strong>
+        <span>Not for diagnosis, screening, triage, monitoring, or treatment decisions.</span>
+      </div>
+    </section>
+
+    <section class="metric-grid" aria-label="Workspace summary">
+      <article class="metric-card"><span>ACTIVE STUDIES</span><strong id="metric-active">—</strong><small>Available for new analyses</small></article>
+      <article class="metric-card"><span>ARCHIVED STUDIES</span><strong id="metric-archived">—</strong><small>Read-only study records</small></article>
+      <article class="metric-card"><span>SAVED ANALYSES</span><strong id="metric-analyses">—</strong><small>Derived features only</small></article>
+      <article class="metric-card"><span>LAST ANALYSIS</span><strong class="metric-date" id="metric-latest">—</strong><small>UTC timestamp</small></article>
+    </section>
+
+    <div class="workspace-grid">
+      <aside class="panel studies-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">COLLECTION</p><h2>Research studies</h2></div>
+          <button class="icon-button" id="refresh-button" type="button" aria-label="Refresh workspace">↻</button>
+        </div>
+        <form id="study-form" class="study-form">
+          <label for="study-name">New study name</label>
+          <input id="study-name" name="name" maxlength="120" required placeholder="e.g. MRI texture reproducibility">
+          <label for="study-description">Description <span class="muted">(optional)</span></label>
+          <textarea id="study-description" name="description" rows="3" maxlength="500" placeholder="Research scope, protocol, or cohort code"></textarea>
+          <button class="primary-button full-width" type="submit">Create study</button>
+        </form>
+        <div class="study-filter">
+          <label for="study-search">Find a study</label>
+          <input id="study-search" type="search" placeholder="Search by name or description">
+        </div>
+        <div id="study-list" class="study-list" aria-live="polite">
+          <p class="empty-state">Loading study records…</p>
+        </div>
+        <p class="privacy-hint">Use research codes only. Do not enter patient names, IDs, dates of birth, or other identifying information.</p>
+      </aside>
+
+      <section class="main-column">
+        <section class="panel analysis-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">FEATURE EXTRACTION</p><h2>Analyze an image</h2></div>
+            <span class="pill">PNG · JPEG · TIFF · DICOM · NIfTI</span>
+          </div>
+          <form id="analysis-form" class="analysis-form">
+            <div class="upload-zone">
+              <input id="image-file" name="file" type="file" accept=".png,.jpg,.jpeg,.tif,.tiff,.dcm,.nii,.nii.gz,image/png,image/jpeg,image/tiff,application/dicom" required>
+              <label for="image-file" class="upload-label">
+                <span class="upload-icon" aria-hidden="true">↑</span>
+                <strong id="file-label">Choose a medical image or volume</strong>
+                <span>Image is analyzed in memory and is not saved.</span>
+              </label>
+            </div>
+            <div class="analysis-controls">
+              <div class="field-grow">
+                <label for="analysis-study">Attach result to study</label>
+                <select id="analysis-study" name="study_id">
+                  <option value="">No study / unassigned result</option>
+                </select>
+              </div>
+              <button class="primary-button" id="analyze-button" type="submit">Run analysis</button>
+            </div>
+          </form>
+          <div id="analysis-message" class="message" role="status" aria-live="polite"></div>
+          <div id="result-card" class="result-card hidden">
+            <div class="result-heading"><div><p class="eyebrow">LATEST RESULT</p><h3 id="result-title">Analysis complete</h3></div><span id="result-format" class="pill"></span></div>
+            <div id="feature-grid" class="feature-grid"></div>
+            <p class="result-footnote">Descriptive numerical features only. Values are not clinical findings and may not be directly comparable across scanners, protocols, or modalities.</p>
+          </div>
+        </section>
+
+        <section class="panel history-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">RESEARCH RECORDS</p><h2>Saved analyses</h2></div>
+            <a id="export-link" class="secondary-button" href="/api/v1/analyses/export.csv">Export CSV</a>
+          </div>
+          <div id="analysis-filter" class="filter-strip">
+            <span id="active-filter-label">All studies</span>
+            <button id="clear-filter" class="text-button hidden" type="button">Clear filter</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>FORMAT</th><th>STUDY</th><th>DATE (UTC)</th><th>DIMENSIONS</th><th></th></tr></thead>
+              <tbody id="analysis-rows"><tr><td colspan="5" class="empty-state">Loading analyses…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <span id="page-status">—</span>
+            <div><button class="secondary-button" id="previous-page" type="button" disabled>Previous</button><button class="secondary-button" id="next-page" type="button" disabled>Next</button></div>
+          </div>
+        </section>
+      </section>
+    </div>
+    <footer class="footer">
+      <span>MIRAGE Research Platform · <span id="app-version">API</span></span>
+      <span>Local research workspace · Source images are not retained</span>
+    </footer>
+  </main>
+</body>
+</html>

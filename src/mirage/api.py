@@ -1,25 +1,44 @@
-"""FastAPI application exposing the MIRAGE research analysis pipeline."""
+"""FastAPI application exposing the MIRAGE Medical Imaging Research Platform."""
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
+import sqlite3
 import time
 import uuid
+from pathlib import Path
+from typing import Literal
 
 import anyio
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.formparsers import MultiPartException
 from starlette.responses import JSONResponse
+from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mirage import __version__
 from mirage.config import load_settings
 from mirage.imaging import ImagingError, LoadedImage, analyze_array, load_image_bytes
+from mirage.storage import ResearchStore
 
 settings = load_settings()
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 analysis_limiter = anyio.CapacityLimiter(settings.max_concurrent_analyses)
 logger = logging.getLogger("mirage.http")
+research_store: ResearchStore | None = None
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+def get_store() -> ResearchStore:
+    """Create the persistent store lazily so importing the API has no disk side effect."""
+    global research_store
+    if research_store is None:
+        research_store = ResearchStore(settings.database_path)
+    return research_store
 
 
 def _analyze_payload(
@@ -46,6 +65,12 @@ class RequestSecurityMiddleware:
         (b"cache-control", b"no-store"),
         (b"referrer-policy", b"no-referrer"),
         (b"x-frame-options", b"DENY"),
+        (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+    )
+    _CONTENT_SECURITY_POLICY = (
+        b"default-src 'self'; img-src 'self' blob: data:; style-src 'self'; "
+        b"script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; "
+        b"base-uri 'self'; frame-ancestors 'none'"
     )
 
     def __init__(self, app: ASGIApp, max_upload_bytes: int) -> None:
@@ -75,9 +100,13 @@ class RequestSecurityMiddleware:
                 headers = [
                     (name, value)
                     for name, value in headers
-                    if name.lower() != b"x-request-id"
+                    if name.lower() not in {b"x-request-id", b"content-security-policy"}
                 ]
                 headers.append((b"x-request-id", request_id.encode("ascii")))
+                if scope["path"] == "/" or scope["path"].startswith("/static/"):
+                    headers.append(
+                        (b"content-security-policy", self._CONTENT_SECURITY_POLICY)
+                    )
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -165,6 +194,26 @@ class RequestSecurityMiddleware:
         await response(scope, receive, send)
 
 
+class StudyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Study name cannot be blank.")
+        return value
+
+
+class StudyStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "archived"]
+
+
 app = FastAPI(
     title="MIRAGE Medical Imaging Pattern Analysis Research Platform",
     version=__version__,
@@ -179,9 +228,48 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(sqlite3.Error)
+async def database_error_handler(_request, exc: sqlite3.Error) -> JSONResponse:
+    logger.error("research_database_error error_type=%s", type(exc).__name__)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": {
+                "code": "database_unavailable",
+                "message": "The research database is temporarily unavailable.",
+            }
+        },
+    )
+
+
+@app.get("/", include_in_schema=False)
+async def web_application() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 @app.get("/healthz", tags=["operations"])
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "mirage", "version": __version__}
+
+
+@app.get("/readyz", tags=["operations"])
+async def readiness() -> dict[str, str]:
+    try:
+        get_store().health_check()
+    except (sqlite3.Error, OSError):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "database_unavailable",
+                "message": "The research database is unavailable.",
+            },
+        ) from None
+    return {
+        "status": "ready",
+        "service": "mirage",
+        "version": __version__,
+        "database": "ok",
+    }
 
 
 @app.get("/api/v1/capabilities", tags=["research"])
@@ -205,14 +293,170 @@ async def capabilities() -> dict[str, object]:
             "laplacian_variance_2d",
         ],
         "source_files_persisted": False,
+        "derived_results_persisted": True,
         "clinical_diagnosis": False,
     }
 
 
+@app.get("/api/v1/dashboard/summary", tags=["research"])
+async def dashboard_summary() -> dict[str, object]:
+    return get_store().dashboard_summary()
+
+
+@app.get("/api/v1/studies", tags=["research"])
+async def list_studies(
+    status: Literal["active", "archived"] | None = None,
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    records, total = get_store().list_studies(
+        status=status, query=q, limit=limit, offset=offset
+    )
+    return {"items": records, "total": total, "limit": limit, "offset": offset}
+
+
+@app.post("/api/v1/studies", status_code=201, tags=["research"])
+async def create_study(payload: StudyCreate) -> dict[str, object]:
+    study = get_store().create_study(payload.name, payload.description)
+    return {"item": study}
+
+
+@app.get("/api/v1/studies/{study_id}", tags=["research"])
+async def get_study(study_id: str) -> dict[str, object]:
+    study = get_store().get_study(study_id)
+    if study is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "study_not_found", "message": "The requested study does not exist."},
+        )
+    return {"item": study}
+
+
+@app.patch("/api/v1/studies/{study_id}", tags=["research"])
+async def update_study(study_id: str, payload: StudyStatusUpdate) -> dict[str, object]:
+    study = get_store().set_study_status(study_id, payload.status)
+    if study is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "study_not_found", "message": "The requested study does not exist."},
+        )
+    return {"item": study}
+
+
+def _csv_value(value: object) -> object:
+    if isinstance(value, list):
+        return "x".join(str(item) for item in value)
+    return "" if value is None else value
+
+
+@app.get("/api/v1/analyses/export.csv", tags=["research"])
+async def export_analyses(
+    study_id: str | None = None,
+    limit: int = Query(default=10000, ge=1, le=10000),
+) -> Response:
+    records, total = get_store().list_analyses(study_id=study_id, limit=limit, offset=0)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "analysis_id",
+            "study_id",
+            "study_name",
+            "created_at",
+            "format",
+            "modality",
+            "shape",
+            "voxel_count",
+            "finite_fraction",
+            "intensity_min",
+            "intensity_max",
+            "intensity_mean",
+            "intensity_std",
+            "intensity_entropy_bits",
+            "nonzero_fraction",
+            "gradient_magnitude_mean",
+            "laplacian_variance",
+        ]
+    )
+    for record in records:
+        features = record["features"]
+        writer.writerow(
+            [
+                record["id"],
+                record["study_id"] or "",
+                record["study_name"] or "",
+                record["created_at"],
+                record["image_format"],
+                record["modality"] or "",
+                _csv_value(features.get("shape")),
+                features.get("voxel_count", ""),
+                features.get("finite_fraction", ""),
+                features.get("intensity_min", ""),
+                features.get("intensity_max", ""),
+                features.get("intensity_mean", ""),
+                features.get("intensity_std", ""),
+                features.get("intensity_entropy_bits", ""),
+                features.get("nonzero_fraction", ""),
+                features.get("gradient_magnitude_mean", ""),
+                features.get("laplacian_variance", ""),
+            ]
+        )
+    if total > len(records):
+        logger.warning(
+            "research_export_truncated exported_rows=%d total_rows=%d",
+            len(records),
+            total,
+        )
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="mirage-analyses.csv"'},
+    )
+
+
+@app.get("/api/v1/analyses", tags=["research"])
+async def list_analyses(
+    study_id: str | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, object]:
+    records, total = get_store().list_analyses(
+        study_id=study_id, limit=limit, offset=offset
+    )
+    return {"items": records, "total": total, "limit": limit, "offset": offset}
+
+
+@app.get("/api/v1/analyses/{analysis_id}", tags=["research"])
+async def get_analysis(analysis_id: str) -> dict[str, object]:
+    record = get_store().get_analysis(analysis_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "analysis_not_found", "message": "The requested analysis does not exist."},
+        )
+    return {"item": record}
+
+
 @app.post("/api/v1/analyze", tags=["research"])
-async def analyze(file: UploadFile = File(...)) -> dict[str, object]:  # noqa: B008
+async def analyze(
+    file: UploadFile = File(...),
+    study_id: str | None = Form(default=None),
+) -> dict[str, object]:  # noqa: B008
     async with analysis_limiter:
         try:
+            if study_id is not None:
+                study = get_store().get_study(study_id)
+                if study is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail={"code": "study_not_found", "message": "The selected study does not exist."},
+                    )
+                if study["status"] != "active":
+                    raise HTTPException(
+                        status_code=409,
+                        detail={"code": "study_archived", "message": "Archived studies cannot receive new analyses."},
+                    )
             payload = await file.read(settings.max_upload_bytes + 1)
             if len(payload) > settings.max_upload_bytes:
                 raise HTTPException(
@@ -238,14 +482,30 @@ async def analyze(file: UploadFile = File(...)) -> dict[str, object]:  # noqa: B
                 detail={"code": exc.code, "message": exc.message},
             ) from None
 
+        analysis_id = str(uuid.uuid4())
+        record = await anyio.to_thread.run_sync(
+            get_store().save_analysis,
+            analysis_id,
+            study_id,
+            loaded.image_format,
+            loaded.modality,
+            features,
+        )
+
     return {
-        "analysis_id": str(uuid.uuid4()),
+        "analysis_id": analysis_id,
+        "study_id": study_id,
+        "created_at": record["created_at"],
         "format": loaded.image_format,
         "modality": loaded.modality,
         "features": features,
         "source_file_persisted": False,
+        "derived_result_persisted": True,
         "interpretation": (
             "Quantitative research features only; not a diagnosis or "
             "clinical recommendation."
         ),
     }
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

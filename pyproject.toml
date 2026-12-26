@@ -17,10 +17,14 @@ dependencies = [
   "Pillow>=13.0.0,<14.0",
   "pydicom>=3.0,<4.0",
   "nibabel>=5.3,<6.0",
+  "pydantic>=2.0,<3.0",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+mirage = ["static/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
