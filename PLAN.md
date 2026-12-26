@@ -14,6 +14,13 @@
 - [x] Build and run the Compose container in GitHub Actions; verify health/capabilities, non-root UID 10001, read-only application filesystem, writable /tmp, and clean shutdown.
 - [x] Add resolved dependency auditing with a single documented exception for CVE-2026-137940, which currently has no released Pillow fix and requires ImageMath operations not used by this application.
 - [x] Document setup, API use, configuration, feature interpretation, limitations, privacy, and deployment constraints.
+- [x] Offload image decoding and feature extraction to AnyIO worker threads rather than blocking the ASGI event loop.
+- [x] Bound concurrent upload/decode/analysis work per process with a validated `MIRAGE_MAX_CONCURRENT_ANALYSES` setting and capability disclosure.
+- [x] Reject malformed, non-ASCII, and duplicated `Content-Length` headers before multipart parsing.
+- [x] Add generated request IDs and payload-free key-value request logging.
+- [x] Exclude local secrets, medical-image data, user data, Git metadata, and development artifacts from Docker build context.
+- [x] Validate the upgrade branch in GitHub Actions run 51909083923: all five jobs passed; each Python 3.11/3.12/3.13 job passed 51 tests at 96.98% coverage; Ruff, wheel, compile, dependency audit, and Docker smoke checks passed.
+- [x] Open PR #6 for review; changes remain isolated from `main` and are not merged.
 - [ ] Repeat the README setup from a fresh local clone. This execution environment could not resolve github.com; hosted GitHub Actions checkout succeeded.
 - [ ] Complete an independent security, privacy, clinical-governance, and performance review before any real patient data or public deployment.
 - [ ] Create the requested backup/release tags. The connected GitHub actions expose branch updates but not tag creation.
